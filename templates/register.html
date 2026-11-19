@@ -1,0 +1,73 @@
+{% extends 'base.html' %}{% from '_m.html' import arrow, csrf, trap, flashes %}
+{% block title %}Inscription{% endblock %}
+{% block body %}reg{% endblock %}
+{% block main %}
+<section class="page-hero vid">
+  {% if media('media_ticker') %}<video src="{{ media('media_ticker') }}" autoplay muted loop playsinline preload="auto"></video>{% else %}<div class="poster"></div>{% endif %}
+  <div class="wrap"><p class="eyebrow mono">Billetterie</p><h1>Réservez votre Pass</h1>
+  <p class="sub">{{ S.event_date }} · {{ S.venue }}</p>
+  <p class="places mono">{% if closed %}Inscriptions closes{% else %}<span class="num" data-count="{{ remaining }}">{{ remaining }}</span> places restantes sur {{ S.capacity }}{% endif %}</p></div>
+</section>
+<section class="sec"><div class="wrap">
+{% if closed %}
+  <p class="empty">Les inscriptions sont closes. Écrivez-nous à <a href="mailto:{{ S.contact_email }}">{{ S.contact_email }}</a> pour être placé sur liste d’attente.</p>
+{% else %}
+<form method="post" class="regform" data-cat="{{ f.get('categorie', 'etudiant') }}" novalidate>
+  {{ flashes() }}{{ csrf() }}{{ trap() }}
+  <div class="reg-grid">
+    <div class="step s1"><p class="mono legend">1. Votre tarif</p>
+      <div class="seg" data-cat-switch role="radiogroup" aria-label="Tarif">
+        <label><input type="radio" name="categorie" value="etudiant" {{ 'checked' if f.get('categorie','etudiant') == 'etudiant' }}><span>Étudiant{% if early %} · Early Bird{% endif %}</span></label>
+        <label><input type="radio" name="categorie" value="pro" {{ 'checked' if f.get('categorie') == 'pro' }}><span>Professionnel</span></label>
+      </div>
+      {% if early %}<p class="mut small">Early Bird étudiant pour les inscriptions payées avant le {{ S.early_bird_deadline[8:10] }}/{{ S.early_bird_deadline[5:7] }}/{{ S.early_bird_deadline[:4] }}.</p>{% endif %}
+    </div>
+
+    <div class="step s2"><p class="mono legend">2. Votre pass</p>
+      <div class="pass-list" role="radiogroup" aria-label="Pass">
+        {% for o in opts %}{% set p = o.p %}
+        <label class="pass-opt" data-etu="{{ o.etu if o.etu is not none else '' }}" data-pro="{{ o.pro if o.pro is not none else '' }}" data-name="{{ p.nom }}">
+          <input type="radio" name="pass" value="{{ p.code }}" {{ 'checked' if f.get('pass') == p.code }}>
+          <span class="po-in">
+            <span class="po-dot" aria-hidden="true"></span>
+            <span class="po-t"><b>{{ p.nom }}</b><small>{{ p.description }}</small></span>
+            <span class="price num">{{ o.etu|fcfa if o.etu is not none else '' }}</span>
+          </span>
+          <ul class="feat" hidden>{% for l in p.features|lines %}<li>{{ l }}</li>{% endfor %}</ul>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <aside class="side" aria-live="polite">
+      <div class="tk-wrap"><div class="tk"><div class="tk-in">
+        <div class="tm">
+          <p class="mono small mut">Votre ticket</p>
+          <h3 id="tk-name">Choisissez un pass</h3>
+          <span class="tier mono" id="tk-tarif">Étudiant</span>
+          <ul class="incl" id="tk-incl"><li class="idle">Le contenu du pass s’affiche ici.</li></ul>
+          <p class="tk-ev mono small">{{ S.event_date }}<br>{{ S.event_hours }} · {{ S.venue }}</p>
+        </div>
+        <div class="ts">
+          <span class="mono small mut">Total à régler</span>
+          <b class="total num" id="total">--</b>
+        </div>
+      </div></div></div>
+    </aside>
+
+    <div class="step s3"><p class="mono legend">3. Vos informations</p>
+      <div class="fields">
+        <label>Nom<input name="nom" required maxlength="80" value="{{ f.get('nom','') }}" autocomplete="family-name"></label>
+        <label>Prénom<input name="prenom" required maxlength="80" value="{{ f.get('prenom','') }}" autocomplete="given-name"></label>
+        <label>Email<input type="email" name="email" required maxlength="160" value="{{ f.get('email','') }}" autocomplete="email"></label>
+        <label>WhatsApp<input type="tel" name="telephone" required maxlength="20" placeholder="+228 90 00 00 00" value="{{ f.get('telephone','') }}" autocomplete="tel"></label>
+        <label class="wide">École ou organisation<input name="organisation" maxlength="120" value="{{ f.get('organisation','') }}" autocomplete="organization"></label>
+      </div>
+      <p class="mut small">Pas de compte à créer. Votre ticket avec référence et QR code est généré tout de suite, et votre place est gardée 48 heures en attendant le paiement.</p>
+      <button class="btn" type="submit"><span>Réserver ce pass</span>{{ arrow() }}</button>
+    </div>
+  </div>
+</form>
+{% endif %}
+</div></section>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends 'base.html' %}{% from '_m.html' import btn, head, slideshow, blobs %}
+{% block title %}Programme{% endblock %}
+{% block main %}
+<section class="page-hero">{{ blobs() }}<div class="wrap"><p class="eyebrow mono">Programme</p><h1>{{ S.event_date }}</h1><p class="sub">{{ S.event_hours }} · {{ S.venue }}</p></div></section>
+<section class="sec"><div class="wrap split top-al">
+  {{ head('Le scénario', 'Une entreprise fictive, deux équipes') }}
+  <div class="prose"><p>{{ S.scenario_text }}</p></div>
+</div></section>
+<section class="sec"><div class="wrap">
+  {{ head('Agenda', 'Heure par heure') }}
+  <div class="tabs" role="group" aria-label="Filtrer l’agenda">
+    <button class="tab on" type="button" data-f="all" aria-pressed="true">Tout</button>
+    <button class="tab" type="button" data-f="red" aria-pressed="false">Red Team</button>
+    <button class="tab" type="button" data-f="blue" aria-pressed="false">Blue Team</button>
+    <button class="tab" type="button" data-f="panel" aria-pressed="false">Panel IA</button>
+    <button class="tab" type="button" data-f="pause" aria-pressed="false">Pauses</button>
+  </div>
+  <ol class="agenda">
+    {% for s in slots %}
+    <li class="sw" data-type="{{ s.type }}"><div class="slot-clip"><article class="card slot {{ s.type }}">
+      <time class="mono">{{ s.debut }}{% if s.fin %} – {{ s.fin }}{% endif %}</time>
+      <div><h3>{{ s.titre }}</h3>{% if s.description %}<p>{{ s.description }}</p>{% endif %}</div>
+    </article></div></li>
+    {% endfor %}
+  </ol>
+</div></section>
+{% if slides %}<section class="sec"><div class="wrap">{{ head('Sur place', 'À quoi ça ressemble') }}{{ slideshow(slides, S.slideshow_effect, S.slideshow_interval) }}</div></section>{% endif %}
+<section class="sec"><div class="wrap split top-al">
+  {{ head('Après la journée', 'Kit PDF et attestations') }}
+  <div class="prose"><p>{{ S.kit_text }}</p></div>
+</div></section>
+{% endblock %}

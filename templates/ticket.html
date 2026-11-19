@@ -1,0 +1,40 @@
+{% extends 'base.html' %}{% from '_m.html' import arrow, blobs %}
+{% block title %}Ticket {{ r.id }}{% endblock %}
+{% block main %}
+<section class="page-hero">{{ blobs() }}<div class="wrap"><p class="eyebrow mono">Réservation enregistrée</p><h1>Votre ticket est prêt</h1><p class="sub">Réglez le montant pour valider votre place. Gardez cette page, c’est votre ticket.</p></div></section>
+<section class="sec"><div class="wrap narrow">
+  <div class="tk-wrap" data-tilt>
+    <div class="tk h"><div class="tk-in">
+      <div class="tm">
+        <p class="mono small mut">{{ S.hero_title }} {{ S.hero_ribbon }}</p>
+        <h2>{{ r.prenom }} {{ r.nom }}</h2>
+        <span class="tier mono">{{ p.nom if p else r.pass_code }} · {{ 'Étudiant' if r.categorie == 'etudiant' else 'Professionnel' }}</span>
+        {% if p and p.features %}<ul class="incl">{% for l in p.features|lines %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
+        <dl class="tl">
+          <div><dt class="mono">Date</dt><dd>{{ S.event_date }}, {{ S.event_hours }}</dd></div>
+          <div><dt class="mono">Lieu</dt><dd>{{ S.venue }}</dd></div>
+          <div><dt class="mono">Statut</dt><dd><span class="badge {{ r.statut }}">{{ {'en_attente':'En attente de paiement','confirme':'Confirmé','annule':'Annulé'}[r.statut] }}</span></dd></div>
+        </dl>
+      </div>
+      <div class="ts">
+        <img class="qr" src="{{ qr }}" width="150" height="150" alt="QR Code de vérification {{ r.id }}">
+        <b class="mono ref">{{ r.id }}</b>
+        <button type="button" class="copy mono" data-copy="{{ r.id }}">Copier la référence</button>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="pay">
+    <h2>Payer {{ r.montant|fcfa }}</h2>
+    <p class="mut">Indiquez la référence <b class="mono">{{ r.id }}</b> avec votre paiement. Notre équipe vous contacte sous 24 heures par WhatsApp ou par téléphone.</p>
+    <div class="grid2">
+      <div class="card paybox"><span class="mono">Tmoney</span>
+        {% for n in (S.tmoney1, S.tmoney2) %}<p><b class="mono">{{ n }}</b><button type="button" class="copy mono" data-copy="{{ n }}">Copier</button></p>{% endfor %}</div>
+      <div class="card paybox"><span class="mono">Flooz</span>
+        <p><b class="mono">{{ S.flooz1 }}</b><button type="button" class="copy mono" data-copy="{{ S.flooz1 }}">Copier</button></p></div>
+    </div>
+    <p class="mut small">Pass nominatif, transférable jusqu’au 17 décembre 2026, non remboursable sauf annulation de l’événement.</p>
+    <p class="more left"><button class="btn ghost" type="button" data-print><span>Imprimer ou enregistrer en PDF</span>{{ arrow() }}</button></p>
+  </div>
+</div></section>
+{% endblock %}

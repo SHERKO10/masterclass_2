@@ -1,0 +1,29 @@
+{% extends 'admin/base.html' %}{% from '_m.html' import csrf %}
+{% block title %}{{ cfg.title }}{% endblock %}
+{% block main %}
+<h1>{{ cfg.title }}</h1>
+<div class="scroll"><table>
+  <tr>{% for c in cfg.cols %}<th>{{ c }}</th>{% endfor %}<th></th></tr>
+  {% for r in rows %}
+  <tr>{% for c in cfg.cols %}<td>{{ r|attr(c) }}</td>{% endfor %}
+    <td class="acts"><a class="b sm ghost" href="{{ url_for('admin_list', ent=ent, edit=r.id) }}">Modifier</a>
+      <form method="post" action="{{ url_for('admin_delete', ent=ent, oid=r.id) }}" data-confirm="Supprimer cet élément ?">{{ csrf() }}<button class="b sm danger">Supprimer</button></form></td></tr>
+  {% else %}<tr><td colspan="{{ cfg.cols|length + 1 }}" class="mut">Aucun élément.</td></tr>{% endfor %}
+</table></div>
+
+<h2>{{ 'Modifier' if obj else 'Ajouter' }}</h2>
+<form method="post" action="{{ url_for('admin_save', ent=ent) }}" enctype="multipart/form-data" class="aform">
+  {{ csrf() }}{% if obj %}<input type="hidden" name="id" value="{{ obj.id }}">{% endif %}
+  {% for f in cfg.fields %}{% set v = (obj|attr(f.name)) if obj else '' %}
+  {% if f.kind == 'bool' %}<label class="chk"><input type="checkbox" name="{{ f.name }}" {{ 'checked' if (v if obj else true) }}>{{ f.label }}</label>
+  {% else %}<label>{{ f.label }}{% if f.req %} *{% endif %}
+    {% if f.kind == 'textarea' %}<textarea name="{{ f.name }}" rows="5">{{ v or '' }}</textarea>
+    {% elif f.kind == 'select' %}<select name="{{ f.name }}">{% for o in f.opts %}<option {{ 'selected' if v == o }}>{{ o }}</option>{% endfor %}</select>
+    {% elif f.kind == 'image' %}{% if v %}<img class="thumb" src="{{ v|mu }}" alt="">{% endif %}<input type="file" name="{{ f.name }}" accept="image/png,image/jpeg,image/webp">
+    {% elif f.kind == 'number' %}<input type="number" name="{{ f.name }}" value="{{ v if v is not none else '' }}">
+    {% else %}<input name="{{ f.name }}" value="{{ v or '' }}" {{ 'required' if f.req }}>{% endif %}
+  </label>{% endif %}
+  {% endfor %}
+  <div><button class="b">Enregistrer</button>{% if obj %} <a class="b ghost" href="{{ url_for('admin_list', ent=ent) }}">Annuler</a>{% endif %}</div>
+</form>
+{% endblock %}

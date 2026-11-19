@@ -1,0 +1,16 @@
+# SECURITY HARDENING : ne jamais versionner de secret, de base ni de média
+.env
+.env.*
+!.env.example
+instance/*
+!instance/.gitkeep
+*.db
+*.sqlite3
+__pycache__/
+*.pyc
+.venv/
+venv/
+.idea/
+.vscode/
+*.dump
+backups/

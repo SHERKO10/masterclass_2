@@ -1,0 +1,19 @@
+{% extends 'base.html' %}{% from '_m.html' import blobs %}
+{% block title %}Intervenants{% endblock %}
+{% block main %}
+<section class="page-hero">{{ blobs() }}<div class="wrap"><p class="eyebrow mono">Intervenants</p><h1>Des experts du terrain</h1><p class="sub">Pentesters, Red Teamers, analystes SOC et Blue Teamers partagent leur parcours et la réalité du métier en Afrique.</p></div></section>
+<section class="sec"><div class="wrap">
+  {% if speakers %}
+  <div class="grid4">
+    {% for s in speakers %}
+    <article class="card sp">
+      {% if s.photo %}<img src="{{ s.photo|mu }}" alt="Portrait de {{ s.nom }}" loading="lazy">{% else %}<span class="ph">{{ s.nom[:1] }}</span>{% endif %}
+      <div class="spt"><h3>{{ s.nom }}</h3><p class="role">{{ s.role }}</p>{% if s.organisation %}<p class="org mono">{{ s.organisation }}</p>{% endif %}{% if s.bio %}<p class="bio">{{ s.bio }}</p>{% endif %}</div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">Les intervenants sont annoncés un par un sur nos réseaux. Revenez bientôt.</p>
+  {% endif %}
+</div></section>
+{% endblock %}

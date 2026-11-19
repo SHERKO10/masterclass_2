@@ -1,0 +1,26 @@
+{% extends 'admin/base.html' %}{% from '_m.html' import csrf %}
+{% block title %}Sécurité du compte{% endblock %}
+{% block main %}
+<h1>Sécurité du compte</h1>
+{% if enabled %}
+<p>L’authentification à deux facteurs est <b>activée</b> sur ce compte.</p>
+<form method="post" class="aform">
+  {{ csrf() }}<input type="hidden" name="action" value="disable">
+  <h2>Désactiver</h2>
+  <label>Mot de passe<input type="password" name="password" required autocomplete="current-password"></label>
+  <label>Code actuel à 6 chiffres<input name="code" required inputmode="numeric" maxlength="7" autocomplete="one-time-code"></label>
+  <div class="sticky"><button class="b">Désactiver l’authentification à deux facteurs</button></div>
+</form>
+{% else %}
+<p>Optionnel : protégez la connexion avec un code temporaire (Google Authenticator, Microsoft Authenticator, Authy...).</p>
+<form method="post" class="aform">
+  {{ csrf() }}<input type="hidden" name="action" value="enable">
+  <h2>1. Scannez ce QR code</h2>
+  <p><img src="{{ qr }}" alt="QR code d’activation" width="200" height="200"></p>
+  <p>Ou saisissez la clé manuellement : <code>{{ secret }}</code></p>
+  <h2>2. Saisissez le code affiché</h2>
+  <label>Code à 6 chiffres<input name="code" required inputmode="numeric" maxlength="7" autocomplete="one-time-code"></label>
+  <div class="sticky"><button class="b">Activer</button></div>
+</form>
+{% endif %}
+{% endblock %}

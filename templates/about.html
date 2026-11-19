@@ -1,0 +1,20 @@
+{% extends 'base.html' %}{% from '_m.html' import btn, head, slideshow, blobs %}
+{% block title %}À propos{% endblock %}
+{% block main %}
+<section class="page-hero">{{ blobs() }}<div class="wrap"><p class="eyebrow mono">À propos</p><h1>{{ S.hero_theme }}</h1><p class="sub">{{ S.hero_subtitle }}</p></div></section>
+<section class="sec"><div class="wrap split top-al">
+  {{ head('Le contexte', 'Pourquoi une masterclass cyber à Lomé') }}
+  <div class="prose">{% for p in S.about_context|paras %}<p>{{ p }}</p>{% endfor %}</div>
+</div></section>
+<section class="sec"><div class="wrap">
+  {{ head('Objectifs', 'Ce que la journée doit permettre') }}
+  <div class="cards3">
+    {% for o in objectives %}<article class="card aud"><span class="n mono">{{ '%02d' % loop.index }}</span><h3>{{ o.titre }}</h3><p>{{ o.texte }}</p></article>{% endfor %}
+  </div>
+</div></section>
+{% if slides %}<section class="sec"><div class="wrap">{{ head('Le club en images', 'Quelques moments du club') }}{{ slideshow(slides, S.slideshow_effect, S.slideshow_interval) }}</div></section>{% endif %}
+<section class="sec"><div class="wrap split top-al">
+  {{ head('Organisateur', 'Tech Campus Club IPNET') }}
+  <div class="prose"><p>{{ S.about_club }}</p><p class="more left">{{ btn(url_for('partners'), 'Nos partenaires', True) }}</p></div>
+</div></section>
+{% endblock %}

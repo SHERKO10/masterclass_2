@@ -1,0 +1,16 @@
+# Versions testées (Python 3.12). Bornes majeures pour éviter une mise à jour cassante au déploiement.
+Flask>=3.1,<4
+Flask-SQLAlchemy>=3.1,<4
+Flask-WTF>=1.2,<2
+Flask-Limiter>=3.5,<5
+argon2-cffi>=23.1
+Pillow>=10.3
+segno>=1.6
+gunicorn>=22.0
+
+# SECURITY HARDENING : production
+psycopg[binary]>=3.1,<4     # PostgreSQL (Railway)
+redis>=5.0                  # limiteur de débit partagé (REDIS_URL)
+boto3>=1.36                 # stockage S3 / Backblaze B2 / Cloudflare R2
+pyotp>=2.9                  # MFA / TOTP
+cryptography>=42            # chiffrement du secret TOTP au repos

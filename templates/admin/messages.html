@@ -1,0 +1,16 @@
+{% extends 'admin/base.html' %}{% from '_m.html' import csrf %}
+{% block title %}Messages{% endblock %}
+{% block main %}
+<h1>Messages du formulaire de contact</h1>
+{% for m in rows %}
+<article class="msg {{ '' if m.lu else 'new' }}">
+  <header><b>{{ m.nom }}</b> <a href="mailto:{{ m.email }}">{{ m.email }}</a> <small class="mut">{{ m.created_at|dt }}</small></header>
+  {% if m.sujet %}<p><b>{{ m.sujet }}</b></p>{% endif %}
+  <p class="pre">{{ m.message }}</p>
+  <div class="acts">
+    {% if not m.lu %}<form method="post" action="{{ url_for('admin_message_action', mid=m.id, action='lu') }}">{{ csrf() }}<button class="b sm ghost">Marquer comme lu</button></form>{% endif %}
+    <form method="post" action="{{ url_for('admin_message_action', mid=m.id, action='supprimer') }}" data-confirm="Supprimer ce message ?">{{ csrf() }}<button class="b sm danger">Supprimer</button></form>
+  </div>
+</article>
+{% else %}<p class="mut">Aucun message.</p>{% endfor %}
+{% endblock %}

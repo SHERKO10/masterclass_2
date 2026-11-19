@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% from '_m.html' import btn, head, pcard, pmodal, arrow, blobs %}
+{% block title %}Partenaires{% endblock %}
+{% block main %}
+<section class="page-hero">{{ blobs() }}<div class="wrap"><p class="eyebrow mono">Partenaires</p><h1>Ils soutiennent la masterclass</h1><p class="sub">Institutions, partenaires techniques, médias et sponsors engagés pour la montée en compétences cyber au Togo.</p></div></section>
+<section class="sec"><div class="wrap">
+  {% for cat, items in groups %}
+  <div class="pgroup">
+    {{ head(PLABEL[cat], {'Organisateur':'Les organisateurs','Institutionnel':'Les institutions','Technique':'Les partenaires techniques','Média':'Les médias','Sponsor':'Les sponsors'}[cat]) }}
+    <div class="pgrid">{% for p in items %}{{ pcard(p) }}{% endfor %}</div>
+  </div>
+  {% endfor %}
+  {% for cat, items in groups %}{% for p in items %}{{ pmodal(p) }}{% endfor %}{% endfor %}
+</div></section>
+<section class="sec"><div class="wrap split top-al">
+  {{ head('Devenir partenaire', 'Soutenir la masterclass') }}
+  <div class="prose"><p>{{ S.sponsor_text }}</p><p class="more left"><a class="btn" href="mailto:{{ S.contact_email }}?subject=Partenariat%20Masterclass"><span>Nous écrire</span>{{ arrow() }}</a></p></div>
+</div></section>
+{% endblock %}

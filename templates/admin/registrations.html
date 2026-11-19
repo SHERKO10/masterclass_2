@@ -1,0 +1,34 @@
+{% extends 'admin/base.html' %}{% from '_m.html' import csrf %}
+{% block title %}Inscriptions{% endblock %}
+{% block main %}
+<div class="bar-top"><h1>Inscriptions</h1><a class="b" href="{{ url_for('admin_export', **request.args) }}">Exporter en CSV</a></div>
+<form class="filters" method="get">
+  <input type="search" name="q" placeholder="Nom, email, référence, téléphone" value="{{ request.args.get('q','') }}">
+  <select name="pass"><option value="">Tous les pass</option>{% for p in passes %}<option value="{{ p.code }}" {{ 'selected' if request.args.get('pass') == p.code }}>{{ p.nom }}</option>{% endfor %}</select>
+  <select name="statut"><option value="">Tous les statuts</option>{% for s in statuts %}<option value="{{ s }}" {{ 'selected' if request.args.get('statut') == s }}>{{ s }}</option>{% endfor %}</select>
+  <button class="b">Filtrer</button>
+</form>
+<div class="scroll"><table>
+  <thead><tr><th>Réf.</th><th>Participant</th><th>Contact</th><th>Pass</th><th>Montant</th><th>Statut</th><th>Actions</th></tr></thead>
+  <tbody data-live>
+  {% for r in rows %}
+  <tr>
+    <td class="mono">{{ r.id }}<br><small class="mut">{{ r.created_at|dt }}</small></td>
+    <td>{{ r.prenom }} {{ r.nom }}<br><small class="mut">{{ r.organisation }}</small></td>
+    <td>{{ r.email }}<br><small class="mono">{{ r.telephone }}</small></td>
+    <td>{{ r.pass_code }}<br><small class="mut">{{ r.categorie }}</small></td>
+    <td>{{ r.montant|fcfa }}</td>
+    <td><span class="badge {{ r.statut }}">{{ r.statut }}</span></td>
+    <td class="acts">
+      <form method="post" action="{{ url_for('admin_reg_status', ref=r.id) }}">{{ csrf() }}<input type="hidden" name="back" value="{{ request.full_path }}">
+        {% if r.statut != 'confirme' %}<button class="b sm" name="statut" value="confirme">Confirmer</button>{% endif %}
+        {% if r.statut != 'en_attente' %}<button class="b sm ghost" name="statut" value="en_attente">En attente</button>{% endif %}
+        {% if r.statut != 'annule' %}<button class="b sm ghost" name="statut" value="annule">Annuler</button>{% endif %}
+      </form>
+      <form method="post" action="{{ url_for('admin_reg_delete', ref=r.id) }}" data-confirm="Supprimer définitivement {{ r.id }} ?">{{ csrf() }}<input type="hidden" name="back" value="{{ request.full_path }}"><button class="b sm danger">Supprimer</button></form>
+    </td>
+  </tr>
+  {% else %}<tr><td colspan="7" class="mut">Aucun résultat.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% from '_m.html' import arrow %}
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block title %}{{ S.hero_title }} {{ S.hero_ribbon }}{% endblock %} | Tech Campus Club IPNET</title>
+<meta name="description" content="{{ S.hero_theme }}. {{ S.event_date }}, {{ S.venue }}.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo.png') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Onest:wght@400;500;600&family=Oxanium:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<script defer src="{{ url_for('static', filename='js/main.js') }}"></script>
+</head>
+<body class="{% block body %}{% endblock %}">
+<div class="prog" aria-hidden="true"></div>
+<header class="top" id="top">
+  <div class="pnav">
+    <a class="brand" href="{{ url_for('index') }}" aria-label="Accueil">
+      <img src="{{ media('media_logo') or url_for('static', filename='img/logo.png') }}" alt="" height="40">
+      <span class="bn">Tech Campus Clubs<small>IPNET</small></span>
+    </a>
+    <nav id="nav" aria-label="Navigation principale">
+      {% for ep, label in [('index','Accueil'),('about','À propos'),('programme','Programme'),('speakers','Intervenants'),('partners','Partenaires'),('contact','Contact')] %}
+      <a href="{{ url_for(ep) }}"{% if request.endpoint == ep %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <a class="btn sm hcta" href="{{ url_for('register') }}"><span>Réserver</span>{{ arrow() }}</a>
+    <button class="burger" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="nav"><i></i><i></i><i></i></button>
+  </div>
+</header>
+<main>{% block main %}{% endblock %}</main>
+<footer class="foot">
+  <div class="wrap fgrid">
+    <div class="fbrand">
+      <img src="{{ media('media_logo') or url_for('static', filename='img/logo.png') }}" alt="" height="44">
+      <p>Tech Campus Club IPNET</p>
+      <p class="fmut">{{ S.footer_text }}</p>
+    </div>
+    <div>
+      <p class="fh">Le site</p>
+      {% for ep, label in [('about','À propos'),('programme','Programme'),('speakers','Intervenants'),('partners','Partenaires'),('register','Inscription'),('contact','Contact')] %}<a href="{{ url_for(ep) }}">{{ label }}</a>{% endfor %}
+    </div>
+    <div>
+      <p class="fh">Nous joindre</p>
+      <a href="mailto:{{ S.contact_email }}">{{ S.contact_email }}</a>
+      {% for n in (S.wa1, S.wa2, S.wa3) %}<a href="https://wa.me/{{ n|replace('+','')|replace(' ','') }}" rel="noopener" target="_blank">{{ n }}</a>{% endfor %}
+      <a href="{{ S.venue_map }}" rel="noopener" target="_blank">{{ S.venue }}</a>
+    </div>
+  </div>
+  <p class="wrap legal">© {{ year }} Tech Campus Club IPNET</p>
+</footer>
+</body>
+</html>

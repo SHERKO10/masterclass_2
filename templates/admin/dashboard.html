@@ -1,0 +1,17 @@
+{% extends 'admin/base.html' %}{% from '_m.html' import bar %}
+{% block main %}
+<h1>Tableau de bord</h1>
+<div class="cards">
+  <div class="card"><span>Places occupées</span><b>{{ taken }} / {{ cap }}</b>{{ bar(pct) }}<small>{{ cap - taken if cap > taken else 0 }} restantes</small></div>
+  <div class="card"><span>Fonds collectés (confirmés)</span><b>{{ paid|fcfa }}</b><small>{{ confirmed }} inscriptions confirmées</small></div>
+  <div class="card"><span>En attente de paiement</span><b>{{ wait|fcfa }}</b><small>à confirmer à réception Tmoney / Flooz</small></div>
+</div>
+<div class="two">
+  <section><h2>Répartition par pass</h2>
+    <table><tr><th>Pass</th><th>Réservations</th><th>Montant</th></tr>
+    {% for n, c, m in by_pass %}<tr><td>{{ n }}</td><td>{{ c }}</td><td>{{ m|fcfa }}</td></tr>{% else %}<tr><td colspan="3" class="mut">Aucune inscription.</td></tr>{% endfor %}</table></section>
+  <section><h2>Dernières inscriptions</h2>
+    <table><tr><th>Réf.</th><th>Nom</th><th>Statut</th></tr>
+    {% for r in latest %}<tr><td class="mono">{{ r.id }}</td><td>{{ r.prenom }} {{ r.nom }}</td><td><span class="badge {{ r.statut }}">{{ r.statut }}</span></td></tr>{% else %}<tr><td colspan="3" class="mut">Aucune inscription.</td></tr>{% endfor %}</table></section>
+</div>
+{% endblock %}

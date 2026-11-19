@@ -1,0 +1,3 @@
+{% extends 'base.html' %}{% from '_m.html' import btn %}
+{% block title %}Erreur {{ code }}{% endblock %}
+{% block main %}<section class="page-hero"><div class="wrap"><p class="eyebrow mono">Erreur {{ code }}</p><h1>{{ msg }}</h1><p>{{ btn(url_for('index'), 'Retour à l’accueil') }}</p></div></section>{% endblock %}

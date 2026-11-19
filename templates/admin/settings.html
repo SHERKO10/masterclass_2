@@ -1,0 +1,15 @@
+{% extends 'admin/base.html' %}{% from '_m.html' import csrf %}
+{% block title %}Réglages{% endblock %}
+{% block main %}
+<h1>Réglages du site</h1>
+<form method="post" class="aform">
+  {{ csrf() }}
+  {% for g, items in groups.items() %}<h2>{{ g }}</h2>
+    {% for key, default, label, kind, _g in items %}
+    <label>{{ label }}
+      {% if kind == 'textarea' %}<textarea name="{{ key }}" rows="6">{{ S[key] }}</textarea>{% elif kind.startswith('select:') %}<select name="{{ key }}">{% for o in kind[7:].split(',') %}<option {{ 'selected' if S[key] == o }}>{{ o }}</option>{% endfor %}</select>{% else %}<input name="{{ key }}" value="{{ S[key] }}">{% endif %}
+    </label>{% endfor %}
+  {% endfor %}
+  <div class="sticky"><button class="b">Enregistrer les réglages</button></div>
+</form>
+{% endblock %}

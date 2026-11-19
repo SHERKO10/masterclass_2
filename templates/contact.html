@@ -1,0 +1,32 @@
+{% extends 'base.html' %}{% from '_m.html' import arrow, csrf, trap, flashes, head, blobs %}
+{% block title %}Contact{% endblock %}
+{% block main %}
+<section class="page-hero">{{ blobs() }}<div class="wrap"><p class="eyebrow mono">Contact</p><h1>Une question ? Écrivez-nous.</h1></div></section>
+<section class="sec"><div class="wrap split top-al">
+  <div>
+    {{ head('Accès', S.venue) }}
+    <p class="prose">{{ S.event_date }}, {{ S.event_hours }}</p>
+    <p class="more left"><a class="btn ghost" href="{{ S.venue_map }}" rel="noopener" target="_blank"><span>Ouvrir dans Google Maps</span>{{ arrow() }}</a></p>
+    <ul class="clist">
+      <li><span class="mono">Email</span><a href="mailto:{{ S.contact_email }}">{{ S.contact_email }}</a></li>
+      {% for n in (S.wa1, S.wa2, S.wa3) %}<li><span class="mono">WhatsApp</span><a href="https://wa.me/{{ n|replace('+','')|replace(' ','') }}" rel="noopener" target="_blank">{{ n }}</a></li>{% endfor %}
+    </ul>
+  </div>
+  <form method="post" class="form card formcard" novalidate>
+    {{ flashes() }}{{ csrf() }}{{ trap() }}
+    <label>Nom complet<input name="nom" required maxlength="120" value="{{ f.get('nom','') }}" autocomplete="name"></label>
+    <label>Email<input type="email" name="email" required maxlength="160" value="{{ f.get('email','') }}" autocomplete="email"></label>
+    <label>Sujet<input name="sujet" maxlength="160" value="{{ f.get('sujet','') }}"></label>
+    <label>Message<textarea name="message" rows="6" required maxlength="4000">{{ f.get('message','') }}</textarea></label>
+    <button class="btn" type="submit"><span>Envoyer</span>{{ arrow() }}</button>
+  </form>
+</div></section>
+{% if faq %}
+<section class="sec"><div class="wrap narrow">
+  {{ head('Questions fréquentes', 'Avant de nous écrire') }}
+  <div class="faq">{% for q in faq %}
+    <div class="fq card"><button type="button" class="fq-b" aria-expanded="false"><span>{{ q.titre }}</span><i aria-hidden="true"></i></button>
+    <div class="fq-p"><div><p>{{ q.texte }}</p></div></div></div>{% endfor %}</div>
+</div></section>
+{% endif %}
+{% endblock %}

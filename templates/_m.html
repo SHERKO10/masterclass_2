@@ -1,0 +1,56 @@
+{% macro arrow() %}<svg class="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>{% endmacro %}
+{% macro btn(href, label, ghost=False) %}<a class="btn{{ ' ghost' if ghost }}" href="{{ href }}"><span>{{ label }}</span>{{ arrow() }}</a>{% endmacro %}
+{% macro bar(pct) %}<svg class="bar" viewBox="0 0 100 3" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="3" class="bt"/><rect width="{{ pct }}" height="3" class="bf"/></svg>{% endmacro %}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+{% macro trap() %}<div class="trap" aria-hidden="true"><label>Ne pas remplir<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>{% endmacro %}
+{% macro flashes() %}{% for c, m in get_flashed_messages(with_categories=true) %}<p class="flash {{ c }}" role="status">{{ m }}</p>{% endfor %}{% endmacro %}
+{% macro head(eyebrow, title, lead='') %}<div class="head"><p class="eyebrow mono">{{ eyebrow }}</p><h2>{{ title }}</h2>{% if lead %}<p class="lead">{{ lead }}</p>{% endif %}</div>{% endmacro %}
+{% macro blobs() %}<div class="blobs" aria-hidden="true"><span class="b1" data-par="-.08"></span><span class="b2" data-par=".12"></span><span class="b3" data-par="-.05"></span></div>{% endmacro %}
+
+{% macro slideshow(slides, effect, interval) %}
+<div class="show e-{{ effect }}" data-show data-interval="{{ interval }}" role="region" aria-roledescription="carrousel" aria-label="Galerie photos">
+  <div class="slides">
+    {% for s in slides %}<figure class="slide{{ ' on' if loop.first }}">
+      <img src="{{ s.image|mu }}" alt="{{ s.titre or 'Photo de la masterclass' }}" loading="{{ 'eager' if loop.first else 'lazy' }}">
+      {% if s.titre or s.legende %}<figcaption>{% if s.titre %}<b>{{ s.titre }}</b>{% endif %}{% if s.legende %}<span>{{ s.legende }}</span>{% endif %}</figcaption>{% endif %}
+    </figure>{% endfor %}
+  </div>
+  {% if slides|length > 1 %}
+  <button class="sbtn prev" type="button" aria-label="Image précédente"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+  <button class="sbtn next" type="button" aria-label="Image suivante"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  <div class="dots">{% for s in slides %}<button type="button" class="dot{{ ' on' if loop.first }}" aria-label="Image {{ loop.index }}"><i></i></button>{% endfor %}</div>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro pcard(p) %}
+<article class="pcard k-{{ p.categorie }}" id="p-{{ p.id }}">
+  <div class="pc-top">
+    <span class="pill"><i></i>{{ PLABEL[p.categorie] }}</span>
+    {% if p.logo %}<img src="{{ p.logo|mu }}" alt="Logo {{ p.nom }}" loading="lazy">{% else %}<span class="pc-name">{{ p.nom }}</span>{% endif %}
+  </div>
+  <div class="pc-body">
+    <h3>{{ p.nom }}</h3>
+    {% if p.description %}<p class="pc-d">{{ p.description }}</p>{% endif %}
+    {% if p.tags %}<ul class="chips">{% for t in p.tags|tags %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  <div class="pc-foot"><button type="button" class="pc-more mono" data-open="pm-{{ p.id }}" aria-haspopup="dialog">En savoir plus <i>+</i></button>
+    {% if p.lien_web %}<svg class="ext" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>{% endif %}</div>
+</article>
+{% endmacro %}
+
+{% macro pmodal(p) %}
+<dialog class="pm" id="pm-{{ p.id }}" aria-labelledby="pmt-{{ p.id }}">
+  <div class="pm-in">
+    <button type="button" class="pm-x" data-close aria-label="Fermer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="pm-logo">{% if p.logo %}<img src="{{ p.logo|mu }}" alt="Logo {{ p.nom }}">{% else %}<span>{{ p.nom }}</span>{% endif %}</div>
+    <p class="pm-k mono">{{ p.categorie }} · {{ PLABEL[p.categorie] }}</p>
+    <h2 id="pmt-{{ p.id }}">{{ p.nom }}</h2>
+    {% for para in (p.description or '').splitlines() if para.strip() %}<p class="pm-d">{{ para }}</p>{% endfor %}
+    {% if p.tags %}<ul class="chips">{% for t in p.tags|tags %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
+    {% if p.lien_web %}<a class="pm-go mono" href="{{ p.lien_web }}" target="_blank" rel="noopener nofollow">Visiter le site <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>{% endif %}
+  </div>
+</dialog>
+{% endmacro %}
+
+{% macro typed(text, last=False) %}{% for ch in text %}<span class="ch{{ ' last' if last and loop.last }}" aria-hidden="true">{{ '&nbsp;'|safe if ch == ' ' else ch }}</span>{% endfor %}{% endmacro %}

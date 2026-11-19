@@ -1,0 +1,9 @@
+{% extends 'base.html' %}{% from '_m.html' import blobs %}
+{% block title %}Vérification{% endblock %}
+{% block main %}
+<section class="page-hero">{{ blobs() }}<div class="wrap"><p class="eyebrow mono">Vérification</p>
+{% if r and r.statut == 'confirme' %}<h1>Ticket valide</h1><p class="sub"><span class="mono">{{ r.id }}</span> · {{ r.prenom }} {{ r.nom[:1] }}. · Pass {{ p.nom if p else r.pass_code }}</p>
+{% elif r and r.statut == 'en_attente' %}<h1>Paiement en attente</h1><p class="sub"><span class="mono">{{ r.id }}</span> · ce ticket n’est pas encore confirmé.</p>
+{% else %}<h1>Ticket introuvable</h1><p class="sub">Aucune réservation active ne correspond à cette référence.</p>{% endif %}
+</div></section>
+{% endblock %}

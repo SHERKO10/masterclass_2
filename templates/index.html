@@ -1,0 +1,112 @@
+{% extends 'base.html' %}{% from '_m.html' import btn, head, slideshow, typed %}
+{% block body %}home{% endblock %}
+{% block main %}
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><filter id="rough" x="-6%" y="-12%" width="112%" height="124%"><feTurbulence type="fractalNoise" baseFrequency="0.03 0.55" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="11" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<section class="hero">
+  {% if media('media_hero') %}<video src="{{ media('media_hero') }}" autoplay muted loop playsinline preload="auto"></video>{% else %}<div class="poster"></div>{% endif %}
+  <div class="wrap hero-in">
+    <p class="eyebrow mono">{{ S.hero_kicker }}</p>
+    <h1 class="h1" aria-label="{{ S.hero_title }} {{ S.hero_ribbon }}">
+      <span class="l1">{{ typed(S.hero_title) }}</span>
+      <span class="paint"><span class="stroke" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="word">{{ typed(S.hero_ribbon, true) }}</span></span>
+    </h1>
+    <p class="theme">{{ S.hero_theme }}</p>
+    <p class="sub">{{ S.hero_subtitle }}</p>
+    <div class="cdwrap">
+      <p class="cd-l mono">{{ S.event_date }}, à {{ S.venue.split(',')[1]|trim if ',' in S.venue else S.venue }}</p>
+      <div class="cd" data-countdown="{{ S.event_start }}" role="timer" aria-label="Temps restant avant l’événement">
+        <div><b data-u="d">--</b><small>Jours</small></div><div><b data-u="h">--</b><small>Heures</small></div>
+        <div><b data-u="m">--</b><small>Min</small></div><div><b data-u="s">--</b><small>Sec</small></div>
+      </div>
+    </div>
+    <div class="cta hero-cta">{{ btn(url_for('register'), 'Réserver mon Pass') }}{{ btn(url_for('about'), 'Découvrir la Masterclass', True) }}</div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap split">
+    <div>
+      {{ head('Le rendez-vous', S.pitch_title) }}
+      <div class="prose">{% for p in S.pitch_text|paras %}<p>{{ p }}</p>{% endfor %}</div>
+    </div>
+    <div class="facts card">
+      {% for k, v in [('Horaires', S.event_hours), ('Lieu', S.venue), ('Langue', S.language), ('Niveau', S.level), ('Matériel', S.material)] %}
+      <div class="fact"><span class="mono">{{ k }}</span><b>{{ v }}</b></div>{% endfor %}
+      <div class="fact"><span class="mono">Places</span><b>{% if remaining > 0 %}<span class="num" data-count="{{ remaining }}">{{ remaining }}</span> restantes sur {{ S.capacity }}{% else %}Complet{% endif %}</b></div>
+    </div>
+  </div>
+</section>
+
+{% if modules %}
+<section class="sec">
+  <div class="wrap">
+    {{ head('Au programme', 'La journée en trois temps') }}
+    <div class="cards3">
+      {% for s in modules %}<article class="card mod {{ s.type }}"><p class="tag mono">{{ s.debut }} – {{ s.fin }}</p><h3>{{ s.titre }}</h3><p>{{ s.description }}</p></article>{% endfor %}
+    </div>
+    <p class="more">{{ btn(url_for('programme'), 'Voir l’agenda complet', True) }}</p>
+  </div>
+</section>
+{% endif %}
+
+{% if audience %}
+<section class="sec">
+  <div class="wrap">
+    {{ head('Pour qui', 'À qui s’adresse la masterclass') }}
+    <div class="cards4">
+      {% for a in audience %}<article class="card aud"><span class="n mono">{{ '%02d' % loop.index }}</span><h3>{{ a.titre }}</h3><p>{{ a.texte }}</p></article>{% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% if apports %}
+<section class="sec">
+  <div class="wrap">
+    {{ head('Après la journée', 'Ce que vous repartez avec') }}
+    <div class="nums">
+      {% for a in apports %}<div class="nm"><b class="num" data-count="{{ a.valeur }}">{{ a.valeur }}</b><span>{{ a.titre }}</span></div>{% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% if slides %}
+<section class="sec"><div class="wrap">{{ head('En images', 'Les événements du club') }}{{ slideshow(slides, S.slideshow_effect, S.slideshow_interval) }}</div></section>
+{% endif %}
+
+{% if speakers %}
+<section class="sec">
+  <div class="wrap">{{ head('Intervenants', 'Ceux qui animent la journée') }}</div>
+  <div class="marquee" aria-label="Intervenants">
+    {% set reps = (10 // (speakers|length)) + 1 %}
+    <div class="track">
+      {% for copy in (0, 1) %}{% for _ in range(reps) %}{% for s in speakers %}
+      <a class="mq" href="{{ url_for('speakers') }}" {% if copy %}aria-hidden="true" tabindex="-1"{% endif %}>
+        {% if s.photo %}<img src="{{ s.photo|mu }}" alt="{{ s.nom if not copy }}" loading="lazy">{% else %}<span class="ph">{{ s.nom[:1] }}</span>{% endif %}
+        <span class="cap"><b>{{ s.nom }}</b><small>{{ s.role }}</small></span>
+      </a>
+      {% endfor %}{% endfor %}{% endfor %}
+    </div>
+  </div>
+  <p class="wrap more">{{ btn(url_for('speakers'), 'Tous les intervenants', True) }}</p>
+</section>
+{% endif %}
+
+{% if partners %}
+<section class="sec">
+  <div class="wrap">{{ head('Partenaires', 'Ils nous soutiennent') }}</div>
+  <div class="marquee" aria-label="Partenaires">
+    {% set preps = (8 // (partners|length)) + 1 %}
+    <div class="track slow">
+      {% for copy in (0, 1) %}{% for _ in range(preps) %}{% for p in partners %}
+      <a class="ptile" href="{{ url_for('partners') }}#pm-{{ p.id }}" {% if copy %}aria-hidden="true" tabindex="-1"{% endif %}>
+        {% if p.logo %}<img src="{{ p.logo|mu }}" alt="{{ p.nom if not copy }}" loading="lazy">{% else %}<span>{{ p.nom }}</span>{% endif %}
+      </a>
+      {% endfor %}{% endfor %}{% endfor %}
+    </div>
+  </div>
+  <p class="wrap more">{{ btn(url_for('partners'), 'Voir tous les partenaires', True) }}</p>
+</section>
+{% endif %}
+{% endblock %}

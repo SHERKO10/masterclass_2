@@ -1,0 +1,29 @@
+{% from '_m.html' import flashes, csrf %}
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0e1218">
+<link rel="icon" href="{{ url_for('static', filename='img/logo.png') }}">
+<title>{% block title %}Administration{% endblock %} | Masterclass</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Onest:wght@400;500;600&family=Oxanium:wght@600;700&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+<script defer src="{{ url_for('static', filename='js/admin.js') }}"></script>
+</head>
+<body class="shell">
+<aside class="side">
+  <p class="logo"><img src="{{ media('media_logo') or url_for('static', filename='img/logo.png') }}" alt=""><span>Masterclass<small>Administration</small></span></p>
+  <nav>
+    {% for ep, label in [('admin_home','Tableau de bord'),('admin_regs','Inscriptions'),('admin_list|intervenants','Intervenants'),('admin_list|partenaires','Partenaires'),('admin_list|galerie','Galerie (diaporamas)'),('admin_list|programme','Programme'),('admin_list|objectifs','Objectifs'),('admin_list|public','Publics visés'),('admin_list|apports','Chiffres de l’accueil'),('admin_list|faq','Questions fréquentes'),('admin_list|pass','Pass et tarifs'),('admin_settings','Réglages du site'),('admin_media','Logo et vidéos'),('admin_messages','Messages')] %}
+    {% set parts = ep.split('|') %}
+    <a href="{{ url_for(parts[0], ent=parts[1]) if parts|length > 1 else url_for(parts[0]) }}">{{ label }}{% if ep == 'admin_messages' and unread %} <span class="dot">{{ unread }}</span>{% endif %}</a>
+    {% endfor %}
+    <a href="{{ url_for('index') }}" target="_blank" rel="noopener">Voir le site</a>
+  </nav>
+  <form method="post" action="{{ url_for('admin_logout') }}">{{ csrf() }}<button class="lnk">Se déconnecter</button></form>
+</aside>
+<main class="adm">{{ flashes() }}{% block main %}{% endblock %}</main>
+</body>
+</html>
