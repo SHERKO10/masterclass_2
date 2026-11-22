@@ -1,14 +1,14 @@
 {% extends 'admin/base.html' %}{% from '_m.html' import csrf %}
 {% block title %}Médias{% endblock %}
 {% block main %}
-<h1>Logo et vidéos</h1>
-<p class="mut">Vidéos au format MP4, 160 Mo maximum. Un fichier léger (moins de 15 Mo, 1080p, sans son) charge plus vite pour les visiteurs.</p>
+<h1>Logo, photos et vidéos</h1>
+<p class="mut">Pour chaque page, choisissez une photo (JPG, PNG, WebP, 5 Mo maximum) ou une vidéo MP4 : elle s’affiche en fond du haut de la page. Vidéos au format MP4, 150 Mo maximum. Un fichier léger (moins de 15 Mo, 1080p, sans son) charge plus vite pour les visiteurs.</p>
 {% for key, label, kind, cur in items %}
 <section class="mbox"><h2>{{ label }}</h2>
-  {% if cur %}{% if kind == 'image' %}<img class="thumb" src="{{ cur|mu }}" alt="">{% else %}<video class="vthumb" src="{{ cur|mu }}" controls muted preload="metadata"></video>{% endif %}{% else %}<p class="mut">Aucun fichier.</p>{% endif %}
+  {% if cur %}{% if not cur.endswith('.mp4') %}<img class="thumb" src="{{ cur|mu }}" alt="">{% else %}<video class="vthumb" src="{{ cur|mu }}" controls muted preload="metadata"></video>{% endif %}{% else %}<p class="mut">Aucun fichier.</p>{% endif %}
   <form method="post" enctype="multipart/form-data" class="inline">{{ csrf() }}<input type="hidden" name="key" value="{{ key }}">
-    <input type="file" name="file" accept="{{ 'image/png,image/jpeg,image/webp' if kind == 'image' else 'video/mp4' }}" required>
-    <button class="b">Remplacer</button></form>
+    <input type="file" name="file" accept="{{ 'image/png,image/jpeg,image/webp' if kind == 'image' else ('video/mp4' if kind == 'video' else 'image/png,image/jpeg,image/webp,video/mp4') }}" required>
+    <button class="b">{{ 'Remplacer' if cur else 'Ajouter' }}</button></form>
   {% if cur %}<form method="post" data-confirm="Supprimer ce fichier ?">{{ csrf() }}<input type="hidden" name="key" value="{{ key }}"><input type="hidden" name="action" value="delete"><button class="b ghost danger">Supprimer</button></form>{% endif %}
 </section>
 {% endfor %}

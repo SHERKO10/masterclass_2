@@ -103,22 +103,31 @@
     $$('[data-count]').forEach(el => { resetCount(el); cio.observe(el); });
   }
 
-  /* ---------- apparition et disparition, dans les deux sens du défilement ---------- */
+  /* ---------- apparition et disparition : les blocs glissent depuis la gauche et la droite, en alternance ---------- */
   if ('IntersectionObserver' in window && !reduce) {
-    const sel = '.head, .fact, .facts, .mod, .aud, .nm, .sp, .pcard, .slot, .fq, .show, .prose, .formcard, .paybox, .clist li, .tk-wrap, .step, .tabs, .more, .pgroup > .head';
+    const sel = '.head, .fact, .facts, .mod, .aud, .nm, .sp, .pcard, .lad, .slot, .fq, .show, .prose, .formcard, .paybox, .clist li, .tk-wrap, .step, .tabs, .more, .pass-opt, .qty, .pgroup > .head';
+    const alt = '.mod, .aud, .nm, .sp, .pcard, .lad, .fq, .paybox, .pass-opt, .fact';   // alternent gauche / droite
+    const left = '.head, .prose, .step, .qty, .clist li';                              // arrivent de la gauche
+    const right = '.facts, .tk-wrap, .show, .formcard';                                // arrivent de la droite
     const io = new IntersectionObserver(es => es.forEach(e => {
       const el = e.target;
       if (e.isIntersecting) { el.classList.remove('out'); el.classList.add('in'); }
       else if (el.classList.contains('in')) {
-        el.style.setProperty('--ty', (e.boundingClientRect.top < 0 ? -22 : 22) + 'px');
+        if (!el.dataset.side) el.style.setProperty('--ty', (e.boundingClientRect.top < 0 ? -22 : 22) + 'px');
         el.classList.remove('in'); el.classList.add('out');
       }
     }), { threshold: .08, rootMargin: '-4% 0px -4% 0px' });
     $$(sel).forEach(el => {
       if (el.closest('.marquee, .hero, .tk-wrap .tm, dialog') && !el.matches('.tk-wrap')) return;
       if (el.closest('.sw') && !el.matches('.slot')) return;
-      const sibs = [...el.parentElement.children].filter(c => c.matches(sel));
-      el.style.setProperty('--d', Math.min(sibs.indexOf(el), 5) * .08 + 's');
+      const sibs = [...el.parentElement.children].filter(c => c.matches(sel)), idx = sibs.indexOf(el);
+      el.style.setProperty('--d', Math.min(idx, 5) * .08 + 's');
+      let dx = 0;
+      if (el.matches(alt)) dx = idx % 2 ? 64 : -64;
+      else if (el.matches(left)) dx = -48;
+      else if (el.matches(right)) dx = 56;
+      if (el.closest('.sw, .tk-wrap .tk')) dx = 0;
+      if (dx) { el.dataset.side = dx < 0 ? 'l' : 'r'; el.style.setProperty('--tx', dx + 'px'); el.style.setProperty('--ty', '0px'); }
       el.classList.add('rv'); io.observe(el);
     });
   }
@@ -151,10 +160,12 @@
     w.addEventListener('pointerleave', () => { t.style.setProperty('--ry', '0deg'); t.style.setProperty('--rx', '0deg'); });
   });
 
-  /* ---------- inscription : le ticket reprend le contenu du pass choisi ---------- */
+  /* ---------- inscription : quantité, tarif groupe et récapitulatif (aperçu : le serveur recalcule tout) ---------- */
   const form = $('.regform');
   if (form) {
     const opts = $$('.pass-opt', form), total = $('#total'), nameEl = $('#tk-name'), tarif = $('#tk-tarif'), incl = $('#tk-incl');
+    const qty = $('#qte'), note = $('#qty-note'), rcPass = $('#rc-pass'), rcTarif = $('#rc-tarif'), rcQty = $('#rc-qty'), rcUnit = $('#rc-unit');
+    const maxQ = +qty.max || 50;
     let shown = null;
     const tween = (el, to, label) => {
       if (to === null) { el.textContent = label; el._v = null; return; }
@@ -172,28 +183,51 @@
       const key = opt ? $('input', opt).value : '';
       if (key === shown) return; shown = key;
       incl.innerHTML = '';
-      const items = opt ? $$('.feat li', opt).map(li => li.textContent) : ['Le contenu du pass s’affiche ici.'];
-      items.forEach((t, i) => {
+      const items = opt ? $$('.feat li', opt).map(li => [li.textContent, li.classList.contains('inh')]) : [['Le contenu du pass s’affiche ici.', false]];
+      items.forEach(([t, inh], i) => {
         const li = d.createElement('li'); li.textContent = t; li.style.setProperty('--i', i);
-        li.className = opt ? 'fi' : 'idle'; incl.append(li);
+        li.className = (opt ? 'fi' : 'idle') + (inh ? ' inh' : ''); incl.append(li);
       });
     };
+    const groups = o => { try { return JSON.parse(o.dataset.grp || '[]'); } catch { return []; } };
+    // même règle que le serveur : le plus bas entre le tarif de base et le meilleur tarif groupe applicable
+    const unitFor = (o, cat, q) => {
+      const raw = o.dataset[cat === 'pro' ? 'pro' : 'etu']; if (raw === '') return null;
+      const base = +raw, best = Math.min(...groups(o).filter(g => q >= g.min && (g.cat === 'tous' || g.cat === cat)).map(g => g.prix), Infinity);
+      if (best < base) return { unit: best, kind: 'groupe' };
+      return { unit: base, kind: o.dataset[cat === 'pro' ? 'proT' : 'etuT'] || 'standard' };
+    };
+    const KIND = { groupe: 'Tarif groupe', early: 'Early Bird', standard: '' };
     const update = () => {
       const cat = form.querySelector('[name=categorie]:checked')?.value || 'etudiant';
       form.dataset.cat = cat;
+      let q = parseInt(qty.value, 10); if (!(q >= 1)) q = 1;
       let sel = null;
       opts.forEach(o => {
-        const raw = o.dataset[cat === 'pro' ? 'pro' : 'etu'], input = $('input', o), off = raw === '';
+        const input = $('input', o), left = +o.dataset.left, u = unitFor(o, cat, q), off = u === null || left <= 0;
         input.disabled = off; o.classList.toggle('off', off);
         if (off && input.checked) input.checked = false;
-        tween($('.price', o), off ? null : +raw, 'Pro uniquement');
-        if (input.checked) sel = { o, name: o.dataset.name, price: +raw };
+        tween($('.price', o), off ? null : u.unit, left <= 0 ? 'Complet' : 'Pro uniquement');
+        $('.ptag', o).textContent = off ? '' : (KIND[u.kind] || '');
+        if (input.checked) sel = { o, name: o.dataset.name, u, left };
       });
+      const cap = sel ? Math.max(1, Math.min(maxQ, sel.left)) : maxQ;
+      qty.max = cap; if (q > cap) { q = cap; qty.value = cap; }
+      note.textContent = sel ? (sel.left <= 20 ? `Plus que ${sel.left} disponible${sel.left > 1 ? 's' : ''}. ` : '') + (groups(sel.o).length ? 'Tarif groupe : ' + groups(sel.o).map(g => `dès ${g.min} à ${fmt(g.prix)} FCFA / pers.`).join(', ') + '.' : '') : '';
       nameEl.textContent = sel ? 'Pass ' + sel.name : 'Choisissez un pass';
-      tarif.textContent = cat === 'pro' ? 'Professionnel' : 'Étudiant';
-      tween(total, sel ? sel.price : null, '--');
+      const catLabel = cat === 'pro' ? 'Professionnel' : 'Étudiant';
+      tarif.textContent = catLabel;
+      rcPass.textContent = sel ? sel.name : '—';
+      rcTarif.textContent = catLabel + (sel && sel.u.kind !== 'standard' ? ' · ' + KIND[sel.u.kind] : '');
+      rcQty.textContent = q;
+      rcUnit.textContent = sel ? fmt(sel.u.unit) + ' FCFA' : '—';
+      tween(total, sel ? sel.u.unit * q : null, '--');
       showFeatures(sel ? sel.o : null);
     };
+    $$('.stepper button', form).forEach(b => b.addEventListener('click', () => {
+      qty.value = Math.min(+qty.max || maxQ, Math.max(1, (parseInt(qty.value, 10) || 1) + +b.dataset.q)); update();
+    }));
+    qty.addEventListener('input', update);
     form.addEventListener('change', update); update();
   }
 

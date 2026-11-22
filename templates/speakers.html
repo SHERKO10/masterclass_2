@@ -1,15 +1,22 @@
-{% extends 'base.html' %}{% from '_m.html' import blobs %}
+{% extends 'base.html' %}{% from '_m.html' import blobs, arrow, bgmedia %}
 {% block title %}Intervenants{% endblock %}
+{% block desc %}Les intervenants de la masterclass : pentesters, Red Teamers, analystes SOC et Blue Teamers.{% endblock %}
 {% block main %}
-<section class="page-hero">{{ blobs() }}<div class="wrap"><p class="eyebrow mono">Intervenants</p><h1>Des experts du terrain</h1><p class="sub">Pentesters, Red Teamers, analystes SOC et Blue Teamers partagent leur parcours et la réalité du métier en Afrique.</p></div></section>
+{% set bg = media('media_page_intervenants') %}
+<section class="page-hero{{ ' vid' if bg }}">{% if bg %}{{ bgmedia(bg) }}{% else %}{{ blobs() }}{% endif %}<div class="wrap"><p class="eyebrow mono">Intervenants</p><h1>Des experts du terrain</h1><p class="sub">Pentesters, Red Teamers, analystes SOC et Blue Teamers partagent leur parcours et la réalité du métier en Afrique.</p></div></section>
 <section class="sec"><div class="wrap">
   {% if speakers %}
-  <div class="grid4">
+  <div class="sp-grid">
     {% for s in speakers %}
-    <article class="card sp">
-      {% if s.photo %}<img src="{{ s.photo|mu }}" alt="Portrait de {{ s.nom }}" loading="lazy">{% else %}<span class="ph">{{ s.nom[:1] }}</span>{% endif %}
-      <div class="spt"><h3>{{ s.nom }}</h3><p class="role">{{ s.role }}</p>{% if s.organisation %}<p class="org mono">{{ s.organisation }}</p>{% endif %}{% if s.bio %}<p class="bio">{{ s.bio }}</p>{% endif %}</div>
-    </article>
+    <a class="card sp" href="{{ url_for('speaker', slug=speaker_slug(s)) }}" aria-label="Voir le profil de {{ s.nom }}">
+      <span class="sp-ph">{% if s.photo %}<img src="{{ s.photo|mu }}" alt="Portrait de {{ s.nom }}" loading="lazy">{% else %}<span class="ph" aria-hidden="true">{{ s.nom[:1] }}</span>{% endif %}</span>
+      <span class="spt">
+        <h3>{{ s.nom }}</h3>
+        <span class="role">{{ s.role }}</span>
+        <span class="org mono">{{ s.organisation }}</span>
+        <span class="sp-go"><span>Voir le profil</span>{{ arrow() }}</span>
+      </span>
+    </a>
     {% endfor %}
   </div>
   {% else %}

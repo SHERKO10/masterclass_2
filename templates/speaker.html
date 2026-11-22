@@ -1,0 +1,65 @@
+{% extends 'base.html' %}{% from '_m.html' import blobs, arrow, bgmedia %}
+{% block title %}{{ s.nom }} · Intervenant{% endblock %}
+{% block desc %}{% if s.bio %}{{ s.bio|replace('\n', ' ')|truncate(155, True) }}{% else %}{{ s.nom }}, {{ s.role }}{% if s.organisation %} · {{ s.organisation }}{% endif %}. Intervenant de la masterclass.{% endif %}{% endblock %}
+{% block head_extra %}
+<link rel="canonical" href="{{ url_for('speaker', slug=slug, _external=True) }}">
+<meta property="og:type" content="profile">
+<meta property="og:title" content="{{ s.nom }} · {{ s.role }}">
+<meta property="og:description" content="{% if s.bio %}{{ s.bio|replace('\n', ' ')|truncate(200, True) }}{% else %}Intervenant de la masterclass{% endif %}">
+<meta property="og:url" content="{{ url_for('speaker', slug=slug, _external=True) }}">
+{% if s.photo %}<meta property="og:image" content="{{ request.host_url.rstrip('/') }}{{ s.photo|mu }}">
+<meta name="twitter:card" content="summary_large_image">{% endif %}
+<script type="application/ld+json">{{ {'@context': 'https://schema.org', '@type': 'Person', 'name': s.nom, 'jobTitle': s.role, 'worksFor': ({'@type': 'Organization', 'name': s.organisation} if s.organisation else none), 'url': url_for('speaker', slug=slug, _external=True)}|tojson }}</script>
+{% endblock %}
+{% block main %}
+{% set bg = media('media_page_intervenants') %}
+<section class="page-hero sp-hero{{ ' vid' if bg }}">{% if bg %}{{ bgmedia(bg) }}{% else %}{{ blobs() }}{% endif %}
+  <div class="wrap">
+    <a class="back" href="{{ url_for('speakers') }}">{{ arrow() }}<span>Tous les intervenants</span></a>
+    <p class="eyebrow mono">Intervenant</p>
+  </div>
+</section>
+<section class="sec sp-profile"><div class="wrap">
+  <div class="sp-layout">
+    <figure class="sp-photo">
+      <div class="sp-frame">{% if s.photo %}<img src="{{ s.photo|mu }}" alt="Portrait de {{ s.nom }}" fetchpriority="high">{% else %}<span class="ph" aria-hidden="true">{{ s.nom[:1] }}</span>{% endif %}</div>
+    </figure>
+    <div class="sp-info">
+      <h1>{{ s.nom }}</h1>
+      <p class="sp-role">{{ s.role }}</p>
+      {% if s.organisation %}<p class="sp-org mono"><i aria-hidden="true"></i>{{ s.organisation }}</p>{% endif %}
+
+      {% if s.bio %}
+      <div class="sp-block">
+        <div class="sp-bio">{% for para in s.bio.replace('\r', '').split('\n') if para.strip() %}<p>{{ para }}</p>{% endfor %}</div>
+      </div>
+      {% endif %}
+
+      <div class="sp-block">
+        {% if sessions %}
+        <ol class="sess">
+          {% for sl in sessions %}
+          <li class="sess-i" data-type="{{ sl.type }}">
+            <time class="mono">{{ sl.debut }}{% if sl.fin %} – {{ sl.fin }}{% endif %}</time>
+            <div><h3>{{ sl.titre }}</h3><span class="sess-k">{{ labels.get(sl.type, 'Programme') }}</span></div>
+          </li>
+          {% endfor %}
+        </ol>
+        {% else %}
+        <p class="mut">Le créneau de cet intervenant sera précisé dans le programme.</p>
+        {% endif %}
+        <p class="sp-more"><a class="btn sm ghost" href="{{ url_for('programme') }}"><span>Voir le programme complet</span>{{ arrow() }}</a></p>
+      </div>
+
+      <p class="sp-back"><a class="btn" href="{{ url_for('speakers') }}">{{ arrow() }}<span>Retour aux intervenants</span></a></p>
+    </div>
+  </div>
+
+  {% if prev or nxt %}
+  <nav class="sp-nav" aria-label="Autres intervenants">
+    {% if prev %}<a class="card sp-n prev" href="{{ url_for('speaker', slug=speaker_slug(prev)) }}" rel="prev"><span class="mono">Précédent</span><b>{{ prev.nom }}</b><small>{{ prev.role }}</small></a>{% else %}<span></span>{% endif %}
+    {% if nxt %}<a class="card sp-n next" href="{{ url_for('speaker', slug=speaker_slug(nxt)) }}" rel="next"><span class="mono">Suivant</span><b>{{ nxt.nom }}</b><small>{{ nxt.role }}</small></a>{% endif %}
+  </nav>
+  {% endif %}
+</div></section>
+{% endblock %}

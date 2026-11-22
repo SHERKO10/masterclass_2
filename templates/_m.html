@@ -54,3 +54,33 @@
 {% endmacro %}
 
 {% macro typed(text, last=False) %}{% for ch in text %}<span class="ch{{ ' last' if last and loop.last }}" aria-hidden="true">{{ '&nbsp;'|safe if ch == ' ' else ch }}</span>{% endfor %}{% endmacro %}
+
+{% macro tier_price(o) %}
+<div class="lad-price">
+  <p class="lp-row"><span>Étudiant</span><b class="num">{{ o.etu|fcfa if o.etu is not none else '—' }}</b>{% if o.etu_tarif == 'early' and o.etu_std is not none and o.etu_std != o.etu %}<s class="num">{{ o.etu_std|fcfa }}</s>{% endif %}</p>
+  {% if o.pro is not none %}<p class="lp-row"><span>Professionnel</span><b class="num">{{ o.pro|fcfa }}</b>{% if o.pro_tarif == 'early' and o.pro_std is not none and o.pro_std != o.pro %}<s class="num">{{ o.pro_std|fcfa }}</s>{% endif %}</p>{% endif %}
+  {% if o.best_group is not none %}<p class="lp-group">Groupe dès {{ o.group_min }} : <b class="num">{{ o.best_group|fcfa }}</b> / pers.</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro ladder(opts) %}
+<div class="ladder">
+  {% for o in opts %}{% set p = o.p %}{% set ent = p.code == 'entreprise' %}
+  <article class="lad rv-side{{ ' ent' if ent }}{{ ' rec' if p.code == 'exploit' }}" data-tier="{{ p.code }}">
+    {% if p.code == 'exploit' %}<span class="rec-b">Recommandé</span>{% endif %}
+    <header class="lad-h">
+      <span class="lad-n mono">{% if ent %}Offre entreprise{% else %}Niveau {{ loop.index }}{% endif %}</span>
+      <h3>{{ p.nom }}</h3>
+      <p>{{ p.description }}</p>
+    </header>
+    {{ tier_price(o) }}
+    <ul class="lad-f">
+      {% for text, inh in pass_items(p) %}<li class="{{ 'inh' if inh }}">{{ text }}</li>{% endfor %}
+    </ul>
+    <a class="btn sm lad-go" href="{{ url_for('register') }}?pass={{ p.code }}"><span>Choisir {{ p.nom }}</span>{{ arrow() }}</a>
+  </article>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% macro bgmedia(u) %}{% if u %}{% if u.endswith('.mp4') %}<video src="{{ u }}" autoplay muted loop playsinline preload="auto"></video>{% else %}<img class="bgm" src="{{ u }}" alt="" fetchpriority="high">{% endif %}{% else %}<div class="poster"></div>{% endif %}{% endmacro %}

@@ -35,8 +35,22 @@ class Pass(db.Model):
     price_early = db.Column(db.Integer)
     price_student = db.Column(db.Integer)
     price_pro = db.Column(db.Integer)
+    price_pro_early = db.Column(db.Integer)          # Early Bird professionnel (optionnel)
+    parent_code = db.Column(db.String(20))           # pass inclus en totalité (progression)
+    capacite = db.Column(db.Integer)                 # nombre max d'unités vendues (NULL = illimité)
     places = db.Column(db.Integer, default=1, nullable=False)
     ordre = db.Column(db.Integer, default=0, nullable=False)
+    actif = db.Column(db.Boolean, default=True, nullable=False)
+
+
+class GroupTariff(db.Model):
+    """Tarif de groupe extensible : un pass, un seuil de quantité, une catégorie, un prix par personne."""
+    __tablename__ = 'tarifs_groupe'
+    id = db.Column(db.Integer, primary_key=True)
+    pass_code = db.Column(db.String(20), nullable=False, index=True)
+    min_qty = db.Column(db.Integer, default=5, nullable=False)
+    categorie = db.Column(db.String(10), default='tous', nullable=False)   # tous | etudiant | pro
+    prix = db.Column(db.Integer, nullable=False)
     actif = db.Column(db.Boolean, default=True, nullable=False)
 
 
@@ -50,8 +64,12 @@ class Registration(db.Model):
     pass_code = db.Column('pass', db.String(20), nullable=False)
     categorie = db.Column(db.String(10), nullable=False)
     organisation = db.Column(db.String(120), default='')
-    montant = db.Column(db.Integer, nullable=False)
-    places = db.Column(db.Integer, default=1, nullable=False)
+    montant = db.Column(db.Integer, nullable=False)   # historique : toujours égal à montant_total
+    quantite = db.Column(db.Integer, default=1, nullable=False, server_default='1')
+    montant_unitaire = db.Column(db.Integer)
+    montant_total = db.Column(db.Integer)
+    tarif_applique = db.Column(db.String(12), default='standard')
+    places = db.Column(db.Integer, default=1, nullable=False)   # places physiques = quantité × places du pass
     statut = db.Column(db.String(12), default='en_attente', nullable=False)
     token = db.Column(db.String(32), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), default=now)

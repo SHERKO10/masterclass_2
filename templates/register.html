@@ -1,9 +1,9 @@
-{% extends 'base.html' %}{% from '_m.html' import arrow, csrf, trap, flashes %}
+{% extends 'base.html' %}{% from '_m.html' import arrow, csrf, trap, flashes, bgmedia %}
 {% block title %}Inscription{% endblock %}
 {% block body %}reg{% endblock %}
 {% block main %}
 <section class="page-hero vid">
-  {% if media('media_ticker') %}<video src="{{ media('media_ticker') }}" autoplay muted loop playsinline preload="auto"></video>{% else %}<div class="poster"></div>{% endif %}
+  {{ bgmedia(media('media_ticker')) }}
   <div class="wrap"><p class="eyebrow mono">Billetterie</p><h1>Réservez votre Pass</h1>
   <p class="sub">{{ S.event_date }} · {{ S.venue }}</p>
   <p class="places mono">{% if closed %}Inscriptions closes{% else %}<span class="num" data-count="{{ remaining }}">{{ remaining }}</span> places restantes sur {{ S.capacity }}{% endif %}</p></div>
@@ -26,16 +26,26 @@
     <div class="step s2"><p class="mono legend">2. Votre pass</p>
       <div class="pass-list" role="radiogroup" aria-label="Pass">
         {% for o in opts %}{% set p = o.p %}
-        <label class="pass-opt" data-etu="{{ o.etu if o.etu is not none else '' }}" data-pro="{{ o.pro if o.pro is not none else '' }}" data-name="{{ p.nom }}">
+        <label class="pass-opt{{ ' rec' if p.code == 'exploit' }}" data-tier="{{ p.code }}" data-etu="{{ o.etu if o.etu is not none else '' }}" data-pro="{{ o.pro if o.pro is not none else '' }}" data-etu-t="{{ o.etu_tarif }}" data-pro-t="{{ o.pro_tarif }}" data-left="{{ o.left }}" data-grp="{{ o.groups|tojson|forceescape }}" data-name="{{ p.nom }}">
           <input type="radio" name="pass" value="{{ p.code }}" {{ 'checked' if f.get('pass') == p.code }}>
+          {% if p.code == 'exploit' %}<span class="rec-b">Recommandé</span>{% endif %}
           <span class="po-in">
             <span class="po-dot" aria-hidden="true"></span>
-            <span class="po-t"><b>{{ p.nom }}</b><small>{{ p.description }}</small></span>
-            <span class="price num">{{ o.etu|fcfa if o.etu is not none else '' }}</span>
+            <span class="po-t"><b>{{ p.nom }}</b><small>{{ p.description }}</small>{% if p.code != 'entreprise' %}{% set lv = loop.index %}<span class="lvl" aria-hidden="true">{% for k in range(4) %}<i{{ ' class=on' if k < lv }}></i>{% endfor %}</span>{% endif %}</span>
+            <span class="po-r"><span class="price num">{{ o.etu|fcfa if o.etu is not none else '' }}</span><small class="ptag"></small></span>
           </span>
-          <ul class="feat" hidden>{% for l in p.features|lines %}<li>{{ l }}</li>{% endfor %}</ul>
+          <ul class="feat">{% for text, inh in pass_items(p) %}<li class="{{ 'inh' if inh }}">{{ text }}</li>{% endfor %}</ul>
         </label>
         {% endfor %}
+      </div>
+      <div class="qty">
+        <label for="qte">Quantité</label>
+        <div class="stepper">
+          <button type="button" data-q="-1" aria-label="Diminuer la quantité">−</button>
+          <input id="qte" name="quantite" type="number" inputmode="numeric" min="1" max="{{ maxq }}" step="1" value="{{ f.get('quantite') or 1 }}" required>
+          <button type="button" data-q="1" aria-label="Augmenter la quantité">+</button>
+        </div>
+        <p class="small mut" id="qty-note" aria-live="polite"></p>
       </div>
     </div>
 
@@ -45,11 +55,17 @@
           <p class="mono small mut">Votre ticket</p>
           <h3 id="tk-name">Choisissez un pass</h3>
           <span class="tier mono" id="tk-tarif">Étudiant</span>
+          <dl class="recap" aria-label="Récapitulatif">
+            <div><dt>Pass</dt><dd id="rc-pass">—</dd></div>
+            <div><dt>Tarif</dt><dd id="rc-tarif">Étudiant</dd></div>
+            <div><dt>Quantité</dt><dd id="rc-qty" class="num">1</dd></div>
+            <div><dt>Prix unitaire</dt><dd id="rc-unit" class="num">—</dd></div>
+          </dl>
           <ul class="incl" id="tk-incl"><li class="idle">Le contenu du pass s’affiche ici.</li></ul>
           <p class="tk-ev mono small">{{ S.event_date }}<br>{{ S.event_hours }} · {{ S.venue }}</p>
         </div>
         <div class="ts">
-          <span class="mono small mut">Total à régler</span>
+          <span class="mono small mut">Montant total</span>
           <b class="total num" id="total">--</b>
         </div>
       </div></div></div>
@@ -64,6 +80,7 @@
         <label class="wide">École ou organisation<input name="organisation" maxlength="120" value="{{ f.get('organisation','') }}" autocomplete="organization"></label>
       </div>
       <p class="mut small">Pas de compte à créer. Votre ticket avec référence et QR code est généré tout de suite, et votre place est gardée 48 heures en attendant le paiement.</p>
+      <p class="small mut">Le prix affiché est un aperçu : le montant définitif est recalculé par le serveur à la validation.</p>
       <button class="btn" type="submit"><span>Réserver ce pass</span>{{ arrow() }}</button>
     </div>
   </div>

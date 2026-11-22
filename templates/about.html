@@ -1,7 +1,8 @@
-{% extends 'base.html' %}{% from '_m.html' import btn, head, slideshow, blobs %}
+{% extends 'base.html' %}{% from '_m.html' import btn, head, slideshow, blobs, bgmedia %}
 {% block title %}À propos{% endblock %}
 {% block main %}
-<section class="page-hero">{{ blobs() }}<div class="wrap"><p class="eyebrow mono">À propos</p><h1>{{ S.hero_theme }}</h1><p class="sub">{{ S.hero_subtitle }}</p></div></section>
+{% set bg = media('media_page_apropos') %}
+<section class="page-hero{{ ' vid' if bg }}">{% if bg %}{{ bgmedia(bg) }}{% else %}{{ blobs() }}{% endif %}<div class="wrap"><p class="eyebrow mono">À propos</p><h1>{{ S.hero_theme }}</h1><p class="sub">{{ S.hero_subtitle }}</p></div></section>
 <section class="sec"><div class="wrap split top-al">
   {{ head('Le contexte', 'Pourquoi une masterclass cyber à Lomé') }}
   <div class="prose">{% for p in S.about_context|paras %}<p>{{ p }}</p>{% endfor %}</div>

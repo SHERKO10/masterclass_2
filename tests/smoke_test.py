@@ -160,6 +160,38 @@ print('ok')''')
 
 
 @test
+def page_media():
+    rc, out = run(PRELUDE + '''
+login()
+pages = {'media_page_apropos': '/a-propos', 'media_page_intervenants': '/intervenants', 'media_page_programme': '/programme',
+         'media_page_partenaires': '/partenaires', 'media_page_contact': '/contact', 'media_ticker': '/inscription'}
+def up(key, name, data):
+    t = tok('/admin/medias')
+    return c.post('/admin/medias', data={'key': key, 'file': (io.BytesIO(data), name), 'csrf_token': t}, content_type='multipart/form-data', follow_redirects=True).get_data(True)
+# sans média : aucune balise de fond ajoutée
+for k, url in pages.items():
+    h = c.get(url).get_data(True); assert 'class="bgm"' not in h, url
+# photo puis vidéo sur chaque page
+for k, url in pages.items():
+    assert 'Média mis à jour' in up(k, 'p.png', png()), k
+    h = c.get(url).get_data(True); assert 'class="bgm"' in h and 'page-hero vid' in h, url
+    assert 'Média mis à jour' in up(k, 'v.mp4', MP4), k
+    h = c.get(url).get_data(True); assert 'class="bgm"' not in h and '<video' in h and 'page-hero vid' in h, url
+# le profil d'un intervenant reprend le fond de la page Intervenants, sans titres Biographie / Interventions
+from models import Speaker
+with app.app_context():
+    db.session.add(Speaker(nom='Jean Test', role='Pentester', bio='Une bio.')); db.session.commit()
+h = c.get('/intervenant/jean-test').get_data(True)
+assert 'page-hero sp-hero vid' in h and '<video' in h
+assert 'Biographie' not in h and '>Interventions<' not in h and 'class="sp-h"' not in h
+# formats refusés
+assert 'invalide' in up('media_page_contact', 'x.svg', png())
+assert 'MP4' in up('media_page_contact', 'v.mp4', b'<script>alert(1)</script>')
+print('ok')''')
+    return rc == 0, out
+
+
+@test
 def public_body_limit_and_ticket():
     rc, out = run(PRELUDE + '''
 r = c.post('/contact', data={'nom': 'a', 'email': 'a@b.co', 'message': 'x' * 100000, 'csrf_token': tok('/contact')})

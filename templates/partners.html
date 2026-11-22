@@ -1,7 +1,8 @@
-{% extends 'base.html' %}{% from '_m.html' import btn, head, pcard, pmodal, arrow, blobs %}
+{% extends 'base.html' %}{% from '_m.html' import btn, head, pcard, pmodal, arrow, blobs, bgmedia %}
 {% block title %}Partenaires{% endblock %}
 {% block main %}
-<section class="page-hero">{{ blobs() }}<div class="wrap"><p class="eyebrow mono">Partenaires</p><h1>Ils soutiennent la masterclass</h1><p class="sub">Institutions, partenaires techniques, médias et sponsors engagés pour la montée en compétences cyber au Togo.</p></div></section>
+{% set bg = media('media_page_partenaires') %}
+<section class="page-hero{{ ' vid' if bg }}">{% if bg %}{{ bgmedia(bg) }}{% else %}{{ blobs() }}{% endif %}<div class="wrap"><p class="eyebrow mono">Partenaires</p><h1>Ils soutiennent la masterclass</h1><p class="sub">Institutions, partenaires techniques, médias et sponsors engagés pour la montée en compétences cyber au Togo.</p></div></section>
 <section class="sec"><div class="wrap">
   {% for cat, items in groups %}
   <div class="pgroup">

@@ -6,6 +6,12 @@
   <div class="card"><span>Fonds collectés (confirmés)</span><b>{{ paid|fcfa }}</b><small>{{ confirmed }} inscriptions confirmées</small></div>
   <div class="card"><span>En attente de paiement</span><b>{{ wait|fcfa }}</b><small>à confirmer à réception Tmoney / Flooz</small></div>
 </div>
+<section><h2>Capacité par pass</h2>
+  <div class="scroll"><table>
+    <tr><th>Pass</th><th>Capacité totale</th><th>Confirmées</th><th>En attente</th><th>Places restantes</th></tr>
+    {% for s in stats %}<tr><td>{{ s.p.nom }}</td><td>{{ s.cap if s.cap is not none else 'Illimitée' }}</td><td>{{ s.confirmed }}</td><td>{{ s.pending }}</td><td><b>{{ s.left if s.left is not none else '—' }}</b></td></tr>{% endfor %}
+  </table></div>
+  <p class="mut small">Unités vendues (quantités). Les réservations en attente retiennent leurs places. Capacité globale ci-dessus en places physiques.</p></section>
 <div class="two">
   <section><h2>Répartition par pass</h2>
     <table><tr><th>Pass</th><th>Réservations</th><th>Montant</th></tr>

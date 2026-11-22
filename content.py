@@ -11,7 +11,8 @@ SETTINGS = [
     ('event_hours', '08h00 – 15h30', 'Horaires affichés', 'text', 'Événement'),
     ('venue', 'Hôtel Mirambeau, Lomé, Togo', 'Lieu', 'text', 'Événement'),
     ('venue_map', 'https://www.google.com/maps/search/?api=1&query=H%C3%B4tel+Mirambeau+Lom%C3%A9', 'Lien Google Maps', 'url', 'Événement'),
-    ('capacity', '60', 'Nombre total de places', 'number', 'Événement'),
+    ('capacity', '180', 'Nombre total de places (tous pass confondus)', 'number', 'Événement'),
+    ('max_quantity', '50', 'Quantité maximale par réservation', 'number', 'Événement'),
     ('registration_open', '1', 'Inscriptions ouvertes (1 = oui, 0 = non)', 'number', 'Événement'),
     ('registration_deadline', '2026-12-17T18:00:00+00:00', 'Clôture des inscriptions (ISO 8601)', 'datetime', 'Événement'),
     ('early_bird_deadline', '2026-12-01T23:59:59+00:00', 'Fin du tarif Early Bird étudiant (ISO 8601)', 'datetime', 'Événement'),
@@ -38,21 +39,42 @@ SETTINGS = [
     ('media_logo', '', '', 'media', ''),
     ('media_hero', '', '', 'media', ''),
     ('media_ticker', '', '', 'media', ''),
+    ('media_page_apropos', '', '', 'media', ''),
+    ('media_page_intervenants', '', '', 'media', ''),
+    ('media_page_programme', '', '', 'media', ''),
+    ('media_page_partenaires', '', '', 'media', ''),
+    ('media_page_contact', '', '', 'media', ''),
 ]
 DEFAULTS = {k: d for k, d, *_ in SETTINGS}
 
 PASSES = [
-    dict(code='recon', nom='Recon', description='Vivre la journée complète', ordre=1, places=1, price_early=4000, price_student=5000, price_pro=10000,
-         features='Accès à la journée complète\nRestauration : déjeuner et pauses\nKit participant PDF et goodies\nAccès observateur au lab : exercice guidé de 30 min\nSpeed networking et coin recrutement\nAttestation nominative numérotée, vérifiable par QR code'),
-    dict(code='exploit', nom='Exploit', description='Pratiquer sur un poste individuel', ordre=2, places=1, price_early=8500, price_student=10000, price_pro=15000,
-         features='Tout le Pass Recon\nPoste individuel au lab toute la journée\nAccès au lab en ligne pendant 7 jours'),
-    dict(code='root', nom='Root', description='Un mois de mentorat', ordre=3, places=1, price_early=20000, price_student=25000, price_pro=35000,
-         features='Tout le Pass Exploit\nMentorat personnalisé : 1 mois, 4 sessions (janvier 2027)\nAccès illimité au lab pratique\nSuivi par des experts sur un canal dédié\nCertificat de compétences à l’issue du parcours\nPaiement en 2 fois possible'),
-    dict(code='legende', nom='Légende', description='Trois mois de mentorat', ordre=4, places=1, price_early=40000, price_student=50000, price_pro=60000,
-         features='Tout le Pass Root\nMentorat personnalisé : 3 mois, 12 sessions (janvier à mars 2027)\nMise en relation avec les experts\nProjet final présenté devant les partenaires\n10 places seulement, paiement en 2 fois possible'),
-    dict(code='entreprise', nom='Pack Entreprise', description='Former plusieurs collaborateurs', ordre=5, places=3, price_early=None, price_student=None, price_pro=75000,
-         features='3 Pass Exploit professionnels\nLogo « entreprise participante » sur les supports\nRapport de synthèse de la journée envoyé à la DSI\nPlaces nominatives modifiables jusqu’au 17 décembre\nFacture pro forma sur demande'),
+    dict(code='recon', nom='Recon', description='Vivre la journée complète', ordre=1, places=1, capacite=100, parent_code=None,
+         price_early=4000, price_student=5000, price_pro=10000, price_pro_early=None,
+         features='Accès à la journée complète\nRestauration : déjeuner et pauses\nKit participant PDF (panorama des menaces, checklist, playbook) et goodies\nAccès observateur au lab : exercice guidé de 30 min sur poste partagé\nSpeed networking et coin recrutement\nAttestation nominative numérotée, vérifiable par QR code'),
+    dict(code='exploit', nom='Exploit', description='Pratiquer sur un poste individuel', ordre=2, places=1, capacite=50, parent_code='recon',
+         price_early=8500, price_student=10000, price_pro=15000, price_pro_early=None,
+         features='Poste individuel au lab toute la journée\nExercices pratiques toute la journée\nAccès au lab en ligne pendant 7 jours après l’événement'),
+    dict(code='root', nom='Root', description='Un mois de mentorat', ordre=3, places=1, capacite=20, parent_code='exploit',
+         price_early=20000, price_student=25000, price_pro=35000, price_pro_early=None,
+         features='Mentorat personnalisé 1 mois : 4 sessions (janvier 2027)\nAccès illimité au lab pratique\nCanal privé avec les experts\nCertificat de compétences délivré à l’issue du parcours\nPaiement en 2 fois possible'),
+    dict(code='legende', nom='Légende', description='Trois mois de mentorat', ordre=4, places=1, capacite=10, parent_code='root',
+         price_early=40000, price_student=50000, price_pro=60000, price_pro_early=None,
+         features='Mentorat personnalisé 3 mois : 12 sessions (janvier à mars 2027)\nPrésentation du projet final devant les partenaires\nMise en relation avec les experts et les partenaires\nAccompagnement carrière\nLimité à 10 places, paiement en 2 fois possible'),
+    dict(code='entreprise', nom='Pack Entreprise', description='Former plusieurs collaborateurs', ordre=5, places=3, capacite=None, parent_code=None,
+         price_early=None, price_student=None, price_pro=75000, price_pro_early=None,
+         features='3 Pass Exploit professionnels\nFacture pro forma sur demande\nRapport de synthèse de la journée envoyé à la DSI\nLogo « entreprise participante » sur les supports de l’événement\nParticipants nominatifs modifiables jusqu’au 17 décembre'),
 ]
+
+# Tarifs de groupe (prix par personne). Extensible depuis l'administration : « Tarifs de groupe ».
+GROUP_TARIFFS = [
+    dict(pass_code='recon', min_qty=5, categorie='tous', prix=3500),
+    dict(pass_code='exploit', min_qty=5, categorie='tous', prix=8000),
+]
+
+# Contenus d'origine des pass : sert à la migration, qui ne remplace un contenu
+# que s'il est encore strictement identique à celui d'origine (jamais une modification de l'admin).
+LEGACY_FEATURES = {'recon': 'Accès à la journée complète\nRestauration : déjeuner et pauses\nKit participant PDF et goodies\nAccès observateur au lab : exercice guidé de 30 min\nSpeed networking et coin recrutement\nAttestation nominative numérotée, vérifiable par QR code', 'exploit': 'Tout le Pass Recon\nPoste individuel au lab toute la journée\nAccès au lab en ligne pendant 7 jours', 'root': 'Tout le Pass Exploit\nMentorat personnalisé : 1 mois, 4 sessions (janvier 2027)\nAccès illimité au lab pratique\nSuivi par des experts sur un canal dédié\nCertificat de compétences à l’issue du parcours\nPaiement en 2 fois possible', 'legende': 'Tout le Pass Root\nMentorat personnalisé : 3 mois, 12 sessions (janvier à mars 2027)\nMise en relation avec les experts\nProjet final présenté devant les partenaires\n10 places seulement, paiement en 2 fois possible', 'entreprise': '3 Pass Exploit professionnels\nLogo « entreprise participante » sur les supports\nRapport de synthèse de la journée envoyé à la DSI\nPlaces nominatives modifiables jusqu’au 17 décembre\nFacture pro forma sur demande'}
+PASS_DEFAULTS_BY_CODE = {p['code']: p for p in PASSES}
 
 SLOTS = [
     ('08h00', '08h30', 'Accueil et réception des participants', 'Orientation, enregistrement et remise des badges, petit-déjeuner de bienvenue, premiers échanges et installation.', 'accueil'),

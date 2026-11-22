@@ -6,18 +6,23 @@
   <input type="search" name="q" placeholder="Nom, email, référence, téléphone" value="{{ request.args.get('q','') }}">
   <select name="pass"><option value="">Tous les pass</option>{% for p in passes %}<option value="{{ p.code }}" {{ 'selected' if request.args.get('pass') == p.code }}>{{ p.nom }}</option>{% endfor %}</select>
   <select name="statut"><option value="">Tous les statuts</option>{% for s in statuts %}<option value="{{ s }}" {{ 'selected' if request.args.get('statut') == s }}>{{ s }}</option>{% endfor %}</select>
+  <input type="number" name="qte" min="1" placeholder="Quantité =" value="{{ request.args.get('qte','') }}" style="max-width:130px">
+  <input type="number" name="qmin" min="1" placeholder="Qté min" value="{{ request.args.get('qmin','') }}" style="max-width:110px">
+  <input type="number" name="qmax" min="1" placeholder="Qté max" value="{{ request.args.get('qmax','') }}" style="max-width:110px">
   <button class="b">Filtrer</button>
 </form>
 <div class="scroll"><table>
-  <thead><tr><th>Réf.</th><th>Participant</th><th>Contact</th><th>Pass</th><th>Montant</th><th>Statut</th><th>Actions</th></tr></thead>
+  <thead><tr><th>Réf.</th><th>Participant</th><th>Contact</th><th>Pass</th><th>Qté</th><th>Prix unitaire</th><th>Montant total</th><th>Statut</th><th>Actions</th></tr></thead>
   <tbody data-live>
   {% for r in rows %}
   <tr>
     <td class="mono">{{ r.id }}<br><small class="mut">{{ r.created_at|dt }}</small></td>
     <td>{{ r.prenom }} {{ r.nom }}<br><small class="mut">{{ r.organisation }}</small></td>
     <td>{{ r.email }}<br><small class="mono">{{ r.telephone }}</small></td>
-    <td>{{ r.pass_code }}<br><small class="mut">{{ r.categorie }}</small></td>
-    <td>{{ r.montant|fcfa }}</td>
+    <td>{{ r.pass_code }}<br><small class="mut">{{ r.categorie }}{% if r.tarif_applique and r.tarif_applique != 'standard' %} · {{ r.tarif_applique }}{% endif %}</small></td>
+    <td class="num"><b>{{ r.quantite or 1 }}</b></td>
+    <td class="num">{{ (r.montant_unitaire if r.montant_unitaire is not none else r.montant)|fcfa }}</td>
+    <td class="num"><b>{{ (r.montant_total if r.montant_total is not none else r.montant)|fcfa }}</b></td>
     <td><span class="badge {{ r.statut }}">{{ r.statut }}</span></td>
     <td class="acts">
       <form method="post" action="{{ url_for('admin_reg_status', ref=r.id) }}">{{ csrf() }}<input type="hidden" name="back" value="{{ request.full_path }}">
@@ -28,7 +33,7 @@
       <form method="post" action="{{ url_for('admin_reg_delete', ref=r.id) }}" data-confirm="Supprimer définitivement {{ r.id }} ?">{{ csrf() }}<input type="hidden" name="back" value="{{ request.full_path }}"><button class="b sm danger">Supprimer</button></form>
     </td>
   </tr>
-  {% else %}<tr><td colspan="7" class="mut">Aucun résultat.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="9" class="mut">Aucun résultat.</td></tr>{% endfor %}
   </tbody>
 </table></div>
 {% endblock %}

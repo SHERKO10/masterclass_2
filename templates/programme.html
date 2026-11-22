@@ -1,7 +1,8 @@
-{% extends 'base.html' %}{% from '_m.html' import btn, head, slideshow, blobs %}
+{% extends 'base.html' %}{% from '_m.html' import btn, head, slideshow, blobs, bgmedia %}
 {% block title %}Programme{% endblock %}
 {% block main %}
-<section class="page-hero">{{ blobs() }}<div class="wrap"><p class="eyebrow mono">Programme</p><h1>{{ S.event_date }}</h1><p class="sub">{{ S.event_hours }} · {{ S.venue }}</p></div></section>
+{% set bg = media('media_page_programme') %}
+<section class="page-hero{{ ' vid' if bg }}">{% if bg %}{{ bgmedia(bg) }}{% else %}{{ blobs() }}{% endif %}<div class="wrap"><p class="eyebrow mono">Programme</p><h1>{{ S.event_date }}</h1><p class="sub">{{ S.event_hours }} · {{ S.venue }}</p></div></section>
 <section class="sec"><div class="wrap split top-al">
   {{ head('Le scénario', 'Une entreprise fictive, deux équipes') }}
   <div class="prose"><p>{{ S.scenario_text }}</p></div>

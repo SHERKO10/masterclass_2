@@ -9,10 +9,13 @@
         <p class="mono small mut">{{ S.hero_title }} {{ S.hero_ribbon }}</p>
         <h2>{{ r.prenom }} {{ r.nom }}</h2>
         <span class="tier mono">{{ p.nom if p else r.pass_code }} · {{ 'Étudiant' if r.categorie == 'etudiant' else 'Professionnel' }}</span>
-        {% if p and p.features %}<ul class="incl">{% for l in p.features|lines %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
+        {% if p %}<ul class="incl">{% for text, inh in pass_items(p) %}<li class="{{ 'inh' if inh }}">{{ text }}</li>{% endfor %}</ul>{% endif %}
         <dl class="tl">
           <div><dt class="mono">Date</dt><dd>{{ S.event_date }}, {{ S.event_hours }}</dd></div>
           <div><dt class="mono">Lieu</dt><dd>{{ S.venue }}</dd></div>
+          <div><dt class="mono">Quantité</dt><dd class="num"><b>{{ r.quantite or 1 }}</b> pass</dd></div>
+          <div><dt class="mono">Unitaire</dt><dd class="num">{{ (r.montant_unitaire if r.montant_unitaire is not none else r.montant)|fcfa }}{% if r.tarif_applique == 'groupe' %} · tarif groupe{% elif r.tarif_applique == 'early' %} · Early Bird{% endif %}</dd></div>
+          <div><dt class="mono">Total</dt><dd class="num"><b>{{ (r.montant_total if r.montant_total is not none else r.montant)|fcfa }}</b></dd></div>
           <div><dt class="mono">Statut</dt><dd><span class="badge {{ r.statut }}">{{ {'en_attente':'En attente de paiement','confirme':'Confirmé','annule':'Annulé'}[r.statut] }}</span></dd></div>
         </dl>
       </div>
@@ -25,7 +28,7 @@
   </div>
 
   <div class="pay">
-    <h2>Payer {{ r.montant|fcfa }}</h2>
+    <h2>Payer {{ (r.montant_total if r.montant_total is not none else r.montant)|fcfa }}</h2>
     <p class="mut">Indiquez la référence <b class="mono">{{ r.id }}</b> avec votre paiement. Notre équipe vous contacte sous 24 heures par WhatsApp ou par téléphone.</p>
     <div class="grid2">
       <div class="card paybox"><span class="mono">Tmoney</span>

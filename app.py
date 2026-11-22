@@ -8,6 +8,7 @@ import re
 import secrets
 import sys
 import time
+import unicodedata
 import uuid
 import warnings
 from datetime import datetime, timezone
@@ -30,8 +31,10 @@ from sqlalchemy.exc import IntegrityError
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import mfa
-from content import DEFAULTS, SETTINGS, seed
-from models import (AdminUser, Block, Message, Objective, Partner, Pass, Registration,
+import pricing
+from content import (DEFAULTS, GROUP_TARIFFS, LEGACY_FEATURES, PASS_DEFAULTS_BY_CODE,
+                     SETTINGS, seed)
+from models import (AdminUser, Block, GroupTariff, Message, Objective, Partner, Pass, Registration,
                     Setting, Slide, Slot, Speaker, db)
 from storage import content_type, make_storage, valid_key
 
@@ -250,13 +253,56 @@ def places_taken():
     return int(q.filter(Registration.statut != 'annule').scalar())
 
 
+def max_quantity():
+    try:
+        return max(1, min(int(settings()['max_quantity']), 500))
+    except (ValueError, KeyError):
+        return 50
+
+
+def pass_stats():
+    """Capacité par pass : unités vendues (quantités) confirmées / en attente, et restantes.
+    Les réservations en attente retiennent leurs places (comme pour la capacité globale)."""
+    rows = db.session.query(Registration.pass_code, Registration.statut, func.coalesce(func.sum(Registration.quantite), 0)) \
+        .filter(Registration.statut != 'annule').group_by(Registration.pass_code, Registration.statut).all()
+    sold = {}
+    for code, statut, n in rows:
+        sold.setdefault(code, {})[statut] = int(n)
+    out = {}
+    for p in Pass.query.order_by(Pass.ordre, Pass.id):
+        c, w = sold.get(p.code, {}).get('confirme', 0), sold.get(p.code, {}).get('en_attente', 0)
+        out[p.code] = dict(p=p, cap=p.capacite, confirmed=c, pending=w,
+                           left=None if p.capacite is None else max(p.capacite - c - w, 0))
+    return out
+
+
+def group_tariffs():
+    return GroupTariff.query.filter_by(actif=True).order_by(GroupTariff.pass_code, GroupTariff.min_qty).all()
+
+
 def pass_options():
     early = datetime.now(timezone.utc) <= parse_dt(settings()['early_bird_deadline'])
+    groups, stats, left_seats = group_tariffs(), pass_stats(), max(capacity() - places_taken(), 0)
     out = []
     for p in Pass.query.filter_by(actif=True).order_by(Pass.ordre, Pass.id):
-        etu = p.price_early if early and p.price_early is not None else p.price_student
-        out.append(dict(p=p, etu=etu, pro=p.price_pro))
+        etu, etu_t = pricing.base_price(p, 'etudiant', early)
+        pro, pro_t = pricing.base_price(p, 'pro', early)
+        gs = [dict(min=g.min_qty, cat=g.categorie, prix=g.prix) for g in groups if g.pass_code == p.code]
+        left = left_seats // max(p.places, 1)
+        if stats[p.code]['left'] is not None:
+            left = min(left, stats[p.code]['left'])
+        out.append(dict(p=p, etu=etu, pro=pro, etu_tarif=etu_t, pro_tarif=pro_t, etu_std=p.price_student, pro_std=p.price_pro,
+                        groups=gs, left=left, best_group=min((g['prix'] for g in gs), default=None),
+                        group_min=min((g['min'] for g in gs), default=None)))
     return out, early
+
+
+def lock_registrations():
+    """Sérialise les inscriptions concurrentes (PostgreSQL : verrou consultatif de transaction),
+    pour que les limites de places ne puissent pas être dépassées par deux requêtes simultanées.
+    Le verrou est libéré au commit/rollback. SQLite sérialise déjà les écritures."""
+    if db.engine.dialect.name == 'postgresql':
+        db.session.execute(text('SELECT pg_advisory_xact_lock(:k)'), {'k': 7421001})
 
 
 def new_ref():
@@ -301,7 +347,7 @@ def _ext_ok(file, allowed):
     return Path(file.filename or '').suffix.lower() in allowed
 
 
-def save_image(file):
+def save_image(file, max_side=1200):
     """Décode réellement l'image (Pillow), la ré-encode en WebP et jette tout le reste :
     métadonnées, scripts ou données ajoutées après l'image (polyglottes), profils... Seule la
     matrice de pixels est conservée."""
@@ -319,7 +365,7 @@ def save_image(file):
             im.draft('RGB', (2400, 2400))       # décodage réduit : moins de mémoire
         im = ImageOps.exif_transpose(im)
         im = im.convert('RGBA' if 'A' in im.getbands() else 'RGB')
-        im.thumbnail((1200, 1200))
+        im.thumbnail((max_side, max_side))
         out = io.BytesIO()
         im.save(out, 'WEBP', quality=88)
     except Exception:
@@ -395,6 +441,14 @@ def media_url(name):
 @app.template_filter('paras')
 def paras(t):
     return [p.strip() for p in (t or '').split('\n\n') if p.strip()]
+
+
+@app.template_global()
+def pass_items(p):
+    """Contenu d'un pass en progression : [(texte, hérité)] avec « Tout le Pass X » en tête."""
+    if 'pmap' not in g:
+        g.pmap = {x.code: x for x in Pass.query.all()}
+    return pricing.features(p, g.pmap)
 
 
 @app.template_filter('lines')
@@ -497,7 +551,8 @@ def index():
         'index.html', speakers=Speaker.query.order_by(Speaker.ordre, Speaker.id).all(),
         partners=Partner.query.order_by(Partner.ordre, Partner.id).all(), slides=slides('accueil'),
         modules=Slot.query.filter(Slot.type.in_(('red', 'blue', 'panel'))).order_by(Slot.ordre, Slot.id).all(),
-        audience=blocks('audience'), apports=blocks('apport'), remaining=max(capacity() - places_taken(), 0))
+        audience=blocks('audience'), apports=blocks('apport'), remaining=max(capacity() - places_taken(), 0),
+        tiers=pass_options()[0])
 
 
 @app.get('/a-propos')
@@ -511,9 +566,84 @@ def programme():
     return render_template('programme.html', slides=slides('programme'), slots=Slot.query.order_by(Slot.ordre, Slot.id).all())
 
 
+# ---------------------------------------------------------------- Intervenants : pages de profil
+# Aucune colonne ajoutée : le slug est calculé à partir du nom (voir slugify / speaker_slugs).
+SLOT_LABELS = {'red': 'Red Team', 'blue': 'Blue Team', 'panel': 'Panel', 'pause': 'Pause',
+               'ouverture': 'Ouverture', 'accueil': 'Accueil', 'autre': 'Programme'}
+_TITLES = {'dr', 'pr', 'prof', 'professeur', 'm', 'mr', 'mme', 'mlle', 'ing', 'me', 'mrs', 'ms'}
+
+
+def fold(text_):
+    """Minuscules, sans accents, ponctuation remplacée par des espaces."""
+    t = unicodedata.normalize('NFKD', text_ or '')
+    t = ''.join(c for c in t if not unicodedata.combining(c)).lower()
+    return re.sub(r'[^a-z0-9]+', ' ', t).strip()
+
+
+def slugify(text_):
+    return fold(text_).replace(' ', '-')[:80].strip('-')
+
+
+def speaker_slugs():
+    """(liste ordonnée par id, {id: slug}). Le plus ancien intervenant garde le slug simple ;
+    en cas d'homonymie les suivants reçoivent « -<id> ». Stable : changer l'ordre d'affichage
+    ne modifie jamais une URL partagée."""
+    if 'spk' not in g:
+        rows = Speaker.query.order_by(Speaker.id).all()
+        used, slugs = set(), {}
+        for sp in rows:
+            slug = slugify(sp.nom) or 'intervenant'
+            if slug in used:
+                slug = f'{slug}-{sp.id}'
+            used.add(slug)
+            slugs[sp.id] = slug
+        g.spk = (rows, slugs)
+    return g.spk
+
+
+@app.template_global()
+def speaker_slug(sp):
+    return speaker_slugs()[1].get(sp.id, str(sp.id))
+
+
+def speaker_sessions(sp, slots):
+    """Créneaux du programme qui mentionnent l'intervenant (titre ou description).
+    Correspondance automatique : le nom complet, ou tous les mots du nom (hors Dr/M./Mme…)."""
+    tokens = [w for w in fold(sp.nom).split() if w not in _TITLES and len(w) >= 2]
+    if not tokens:
+        return []
+    full = ' '.join(fold(sp.nom).split())
+    out = []
+    for sl in slots:
+        hay = f' {fold(sl.titre)} {fold(sl.description)} '
+        if f' {full} ' in hay or (len(tokens) >= 2 and all(f' {w} ' in hay for w in tokens if len(w) >= 3)):
+            out.append(sl)
+    return out
+
+
 @app.get('/intervenants')
 def speakers():
     return render_template('speakers.html', speakers=Speaker.query.order_by(Speaker.ordre, Speaker.id).all())
+
+
+@app.get('/intervenant/<slug>')
+def speaker(slug):
+    rows, slugs = speaker_slugs()
+    by_slug = {v: k for k, v in slugs.items()}
+    sp_id = by_slug.get(slug)
+    if sp_id is None:
+        # ancien lien après renommage : « …-<id> » redirige vers l'adresse actuelle
+        m = re.search(r'-(\d{1,9})$', slug)
+        if m and int(m.group(1)) in slugs:
+            return redirect(url_for('speaker', slug=slugs[int(m.group(1))]), 301)
+        abort(404)
+    sp = next(x for x in rows if x.id == sp_id)
+    ordered = Speaker.query.order_by(Speaker.ordre, Speaker.id).all()
+    i = next(k for k, x in enumerate(ordered) if x.id == sp.id)
+    sessions = speaker_sessions(sp, Slot.query.order_by(Slot.ordre, Slot.id).all())
+    return render_template('speaker.html', s=sp, slug=slug, sessions=sessions, labels=SLOT_LABELS,
+                           prev=ordered[i - 1] if i > 0 else None,
+                           nxt=ordered[i + 1] if i < len(ordered) - 1 else None)
 
 
 @app.get('/partenaires')
@@ -549,48 +679,69 @@ def register():
     left = max(capacity() - places_taken(), 0)
     closed = (s['registration_open'] != '1' or left <= 0
               or datetime.now(timezone.utc) > parse_dt(s['registration_deadline']))
-    if request.method == 'POST':
-        f = request.form
-        if f.get('website'):
-            return redirect(url_for('register'))
-        errors = []
-        nom, prenom = f.get('nom', '').strip()[:80], f.get('prenom', '').strip()[:80]
-        email = f.get('email', '').strip().lower()
-        tel = re.sub(r'[\s.\-()]', '', f.get('telephone', ''))
-        cat = f.get('categorie')
-        choice = next((o for o in opts if o['p'].code == f.get('pass')), None)
-        if closed:
-            errors.append('Les inscriptions sont closes.')
-        if not nom or not prenom:
-            errors.append('Nom et prénom sont obligatoires.')
-        if not EMAIL_RE.match(email):
-            errors.append('Adresse email invalide.')
-        if not PHONE_RE.match(tel):
-            errors.append('Numéro WhatsApp invalide (ex. +228 90 00 00 00).')
-        if cat not in ('etudiant', 'pro'):
-            errors.append('Choisissez un tarif.')
-        if not choice:
-            errors.append('Choisissez un pass.')
-        elif cat in ('etudiant', 'pro'):
-            amount = choice['etu'] if cat == 'etudiant' else choice['pro']
-            if amount is None:
-                errors.append('Ce pass n’est pas disponible pour ce tarif.')
-            elif choice['p'].places > left:
-                errors.append('Il ne reste pas assez de places pour ce pass.')
-            elif Registration.query.filter(Registration.email == email, Registration.pass_code == choice['p'].code,
-                                           Registration.statut != 'annule').first():
-                errors.append('Une réservation existe déjà pour cet email avec ce pass.')
+    if request.method != 'POST':
+        pre = {k: v for k in ('pass', 'categorie', 'quantite') if (v := request.args.get(k, '')[:20])}
+        return render_template('register.html', opts=opts, early=early, closed=closed, remaining=left, f=pre, maxq=max_quantity())
+    f = request.form
+    if f.get('website'):
+        return redirect(url_for('register'))
+    errors = []
+    nom, prenom = f.get('nom', '').strip()[:80], f.get('prenom', '').strip()[:80]
+    email = f.get('email', '').strip().lower()
+    tel = re.sub(r'[\s.\-()]', '', f.get('telephone', ''))
+    cat = f.get('categorie')
+    orga = f.get('organisation', '').strip()[:120]
+    choice = next((o for o in opts if o['p'].code == f.get('pass')), None)
+    qty, qerr = pricing.parse_qty(f.get('quantite', '1'), max_quantity())
+    if closed:
+        errors.append('Les inscriptions sont closes.')
+    if not nom or not prenom:
+        errors.append('Nom et prénom sont obligatoires.')
+    if not EMAIL_RE.match(email):
+        errors.append('Adresse email invalide.')
+    if not PHONE_RE.match(tel):
+        errors.append('Numéro WhatsApp invalide (ex. +228 90 00 00 00).')
+    if cat not in ('etudiant', 'pro'):
+        errors.append('Choisissez un tarif.')
+    if not choice:
+        errors.append('Choisissez un pass.')
+    if qerr:
+        errors.append(qerr)
+    q = None
+    if choice and cat in ('etudiant', 'pro') and qty:
+        # Le prix vient exclusivement de la base : aucun montant du navigateur n'est lu.
+        q = pricing.quote(choice['p'], cat, qty, early, group_tariffs())
+        if q is None:
+            errors.append('Ce pass n’est pas disponible pour ce tarif.')
+        elif choice['p'].code == 'entreprise' and not orga:
+            errors.append('Le nom de l’entreprise est obligatoire pour le Pack Entreprise (facture pro forma).')
+        elif Registration.query.filter(Registration.email == email, Registration.pass_code == choice['p'].code,
+                                       Registration.statut != 'annule').first():
+            errors.append('Une réservation existe déjà pour cet email avec ce pass. Modifiez la quantité ou contactez-nous.')
+    if not errors:
+        p = choice['p']
+        lock_registrations()
+        # Contrôle des limites DANS le verrou : places globales puis capacité du pass.
+        seats = q.quantite * p.places
+        if seats > max(capacity() - places_taken(), 0):
+            errors.append('Il ne reste pas assez de places pour cette quantité.')
+        else:
+            st = pass_stats()[p.code]
+            if st['left'] is not None and q.quantite > st['left']:
+                errors.append(f'Il ne reste que {st["left"]} pass {p.nom}.' if st['left'] else f'Le pass {p.nom} est complet.')
         if not errors:
             reg = Registration(id=new_ref(), nom=nom, prenom=prenom, email=email, telephone=tel,
-                               pass_code=choice['p'].code, categorie=cat,
-                               organisation=f.get('organisation', '').strip()[:120],
-                               montant=amount, places=choice['p'].places, token=secrets.token_hex(16))
+                               pass_code=p.code, categorie=cat, organisation=orga,
+                               quantite=q.quantite, montant_unitaire=q.unit, montant_total=q.total, montant=q.total,
+                               tarif_applique=q.tarif, places=seats, token=secrets.token_hex(16))
             db.session.add(reg)
             db.session.commit()
+            audit('registration_created', ref=reg.id, pass_code=p.code, qty=q.quantite, total=q.total)
             return redirect(url_for('ticket', ref=reg.id, k=reg.token))
-        for e in errors:
-            flash(e, 'err')
-    return render_template('register.html', opts=opts, early=early, closed=closed, remaining=left, f=request.form)
+        db.session.rollback()
+    for e in errors:
+        flash(e, 'err')
+    return render_template('register.html', opts=opts, early=early, closed=closed, remaining=left, f=request.form, maxq=max_quantity())
 
 
 @app.get('/ticket/<ref>')
@@ -786,7 +937,7 @@ def admin_home():
     names = {p.code: p.nom for p in Pass.query.all()}
     return render_template('admin/dashboard.html', taken=taken, cap=cap, paid=paid, wait=wait,
                            pct=min(round(taken * 100 / cap), 100) if cap else 0,
-                           by_pass=[(names.get(c, c), n, m or 0) for c, n, m in by_pass],
+                           by_pass=[(names.get(c, c), n, m or 0) for c, n, m in by_pass], stats=list(pass_stats().values()),
                            confirmed=Registration.query.filter_by(statut='confirme').count(),
                            latest=Registration.query.order_by(Registration.created_at.desc()).limit(8).all())
 
@@ -802,6 +953,10 @@ def reg_query():
         q = q.filter(Registration.pass_code == request.args['pass'])
     if request.args.get('statut') in STATUTS:
         q = q.filter(Registration.statut == request.args['statut'])
+    for arg, op in (('qte', '__eq__'), ('qmin', '__ge__'), ('qmax', '__le__')):
+        raw = request.args.get(arg, '').strip()
+        if raw.isascii() and raw.isdigit() and len(raw) < 6:
+            q = q.filter(getattr(Registration.quantite, op)(int(raw)))
     return q.order_by(Registration.created_at.desc())
 
 
@@ -845,10 +1000,14 @@ def csv_safe(v):
 def admin_export():
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=';')
-    w.writerow(['Référence', 'Nom', 'Prénom', 'Email', 'WhatsApp', 'Pass', 'Tarif', 'Organisation', 'Montant FCFA', 'Statut', 'Date'])
+    w.writerow(['Référence', 'Nom', 'Prénom', 'Email', 'WhatsApp', 'Pass', 'Tarif', 'Tarif appliqué', 'Organisation',
+                'Quantité', 'Montant unitaire FCFA', 'Montant total FCFA', 'Statut', 'Date'])
     for r in reg_query().all():
         w.writerow([csv_safe(x) for x in (r.id, r.nom, r.prenom, r.email, r.telephone, r.pass_code, r.categorie,
-                                          r.organisation, r.montant, r.statut, fmt_dt(r.created_at))])
+                                          r.tarif_applique or 'standard', r.organisation, r.quantite or 1,
+                                          r.montant_unitaire if r.montant_unitaire is not None else r.montant,
+                                          r.montant_total if r.montant_total is not None else r.montant,
+                                          r.statut, fmt_dt(r.created_at))])
     audit('csv_export', admin=g.admin.id)
     name = f'inscriptions-{datetime.now():%Y%m%d-%H%M}.csv'
     return Response('\ufeff' + buf.getvalue(), mimetype='text/csv; charset=utf-8',
@@ -884,15 +1043,51 @@ ENTITIES = {
                               F('ordre', 'Ordre', 'number')]),
     'objectifs': dict(model=Objective, title='Objectifs', cols=['titre', 'ordre'], order=(Objective.ordre, Objective.id),
                       fields=[F('titre', 'Titre', req=True), F('texte', 'Texte', 'textarea'), F('ordre', 'Ordre', 'number')]),
-    'pass': dict(model=Pass, title='Pass et tarifs', cols=['code', 'nom', 'price_early', 'price_student', 'price_pro', 'places', 'actif'], order=(Pass.ordre, Pass.id),
+    'pass': dict(model=Pass, title='Pass et tarifs', cols=['code', 'nom', 'price_student', 'price_early', 'price_pro', 'price_pro_early', 'capacite', 'parent_code', 'places', 'actif'], order=(Pass.ordre, Pass.id),
                  fields=[F('code', 'Code (minuscules, sans espace)', req=True), F('nom', 'Nom', req=True), F('description', 'Accroche'),
-                         F('features', 'Contenu (une ligne par élément)', 'textarea'),
-                         F('price_early', 'Prix étudiant Early Bird (FCFA)', 'number', null=True),
-                         F('price_student', 'Prix étudiant standard (FCFA)', 'number', null=True),
-                         F('price_pro', 'Prix professionnel (FCFA)', 'number', null=True),
-                         F('places', 'Places consommées par réservation', 'number', req=True), F('ordre', 'Ordre', 'number'),
+                         F('parent_code', 'Inclut tout le pass (code du pass précédent, ex. recon ; vide = aucun)', null=True),
+                         F('features', 'Avantages propres à ce pass (une ligne par élément ; la ligne « Tout le Pass … » est ajoutée automatiquement)', 'textarea'),
+                         F('price_student', 'Étudiant · prix standard (FCFA)', 'number', null=True),
+                         F('price_early', 'Étudiant · prix Early Bird (FCFA)', 'number', null=True),
+                         F('price_pro', 'Professionnel · prix standard (FCFA)', 'number', null=True),
+                         F('price_pro_early', 'Professionnel · prix Early Bird (FCFA, vide = pas d’Early Bird pro)', 'number', null=True),
+                         F('capacite', 'Capacité : nombre maximum de pass vendables (vide = illimité)', 'number', null=True),
+                         F('places', 'Places physiques consommées par pass vendu (3 pour le Pack Entreprise)', 'number', req=True), F('ordre', 'Ordre', 'number'),
                          F('actif', 'Visible et réservable', 'bool')]),
+    'tarifs-groupe': dict(model=GroupTariff, title='Tarifs de groupe (prix par personne)', cols=['pass_code', 'min_qty', 'categorie', 'prix', 'actif'], order=(GroupTariff.pass_code, GroupTariff.min_qty),
+                          fields=[F('pass_code', 'Code du pass (ex. recon)', req=True), F('min_qty', 'À partir de (quantité)', 'number', req=True),
+                                  F('categorie', 'S’applique à', 'select', True, ('tous', 'etudiant', 'pro')),
+                                  F('prix', 'Prix par personne (FCFA)', 'number', req=True), F('actif', 'Actif', 'bool')]),
 }
+
+
+def validate_entity(ent, obj):
+    """Contrôles métier à l'enregistrement (en plus des types) : empêche les tarifs incohérents."""
+    if ent == 'pass':
+        for n in ('price_early', 'price_student', 'price_pro', 'price_pro_early', 'capacite'):
+            v = getattr(obj, n)
+            if v is not None and v < 0:
+                raise ValueError('Les prix et la capacité ne peuvent pas être négatifs.')
+        if (obj.places or 0) < 1:
+            raise ValueError('Un pass consomme au moins 1 place.')
+        if obj.parent_code:
+            if obj.parent_code == obj.code:
+                raise ValueError('Un pass ne peut pas s’inclure lui-même.')
+            seen, cur = {obj.code}, Pass.query.filter_by(code=obj.parent_code).first()
+            if not cur:
+                raise ValueError('Le pass inclus est introuvable (vérifiez son code).')
+            while cur and cur.parent_code:
+                if cur.parent_code in seen:
+                    raise ValueError('Boucle détectée dans la progression des pass.')
+                seen.add(cur.code)
+                cur = Pass.query.filter_by(code=cur.parent_code).first()
+    elif ent == 'tarifs-groupe':
+        if obj.min_qty < 2:
+            raise ValueError('Un tarif de groupe commence à 2 personnes minimum.')
+        if obj.prix < 0:
+            raise ValueError('Le prix ne peut pas être négatif.')
+        if not Pass.query.filter_by(code=obj.pass_code).first():
+            raise ValueError('Code de pass inconnu.')
 
 
 def entity(ent):
@@ -944,11 +1139,12 @@ def admin_save(ent):
                 val = raw[:300]
             else:
                 val = raw[:4000 if k == 'textarea' else 200]
-                if n == 'code':
-                    val = re.sub(r'[^a-z0-9_-]', '', val.lower())
+                if n in ('code', 'pass_code', 'parent_code'):
+                    val = re.sub(r'[^a-z0-9_-]', '', val.lower()) or (None if fld['null'] else '')
             if fld['req'] and val in ('', None):
                 raise ValueError(f'« {fld["label"]} » est obligatoire.')
             setattr(obj, n, val)
+        validate_entity(ent, obj)
         db.session.add(obj)
         db.session.commit()
         audit('content_saved', admin=g.admin.id, entity=ent, id=obj.id)
@@ -1013,8 +1209,14 @@ def admin_settings():
     return render_template('admin/settings.html', groups=groups)
 
 
+# kind : image | video | both (photo OU vidéo, au choix de l'administrateur)
 MEDIA = {'media_logo': ('Logo', 'image'), 'media_hero': ('Vidéo d’accueil (hero.mp4)', 'video'),
-         'media_ticker': ('Vidéo de la page inscription (ticker.mp4)', 'video')}
+         'media_ticker': ('Page Inscription : photo ou vidéo de fond', 'both'),
+         'media_page_apropos': ('Page À propos : photo ou vidéo de fond', 'both'),
+         'media_page_intervenants': ('Pages Intervenants (liste et profils) : photo ou vidéo de fond', 'both'),
+         'media_page_programme': ('Page Programme : photo ou vidéo de fond', 'both'),
+         'media_page_partenaires': ('Page Partenaires : photo ou vidéo de fond', 'both'),
+         'media_page_contact': ('Page Contact : photo ou vidéo de fond', 'both')}
 
 
 @app.route(f'{ADMIN}/medias', methods=['GET', 'POST'])
@@ -1033,7 +1235,10 @@ def admin_media():
                 file = request.files.get('file')
                 if not file or not file.filename:
                     raise ValueError('Choisissez un fichier.')
-                new = save_image(file) if MEDIA[key][1] == 'image' else save_video(file, key[6:])
+                kind = MEDIA[key][1]
+                if kind == 'both':
+                    kind = 'video' if Path(file.filename or '').suffix.lower() == '.mp4' else 'image'
+                new = save_image(file, 1920 if MEDIA[key][1] == 'both' else 1200) if kind == 'image' else save_video(file, key[6:])
                 remove_media(row.value)
                 row.value = new
             db.session.add(row)
@@ -1096,6 +1301,10 @@ def ensure_columns():
     wanted = {
         'partenaires': (('description', 'TEXT'), ('tags', 'VARCHAR(200)')),
         'users_admin': (('totp_secret', 'VARCHAR(255)'), ('totp_last_step', 'BIGINT')),
+        # Refonte inscriptions / pass : colonnes ajoutées sans toucher aux données existantes.
+        'passes': (('price_pro_early', 'INTEGER'), ('parent_code', 'VARCHAR(20)'), ('capacite', 'INTEGER')),
+        'inscriptions': (('quantite', 'INTEGER NOT NULL DEFAULT 1'), ('montant_unitaire', 'INTEGER'),
+                         ('montant_total', 'INTEGER'), ('tarif_applique', 'VARCHAR(12)')),
     }
     insp = inspect(db.engine)
     for table, cols in wanted.items():
@@ -1133,10 +1342,49 @@ def disable_mfa(username):
     click.echo(f'MFA désactivé pour « {username} ».')
 
 
+def migrate_data():
+    """Reprise des données existantes, idempotente (chaque étape est repérée par un marqueur).
+    Les anciennes inscriptions restent valides : quantité 1, unitaire = total = ancien montant."""
+    db.session.execute(text('UPDATE inscriptions SET montant_unitaire = montant WHERE montant_unitaire IS NULL'))
+    db.session.execute(text('UPDATE inscriptions SET montant_total = montant WHERE montant_total IS NULL'))
+    db.session.execute(text("UPDATE inscriptions SET tarif_applique = 'standard' WHERE tarif_applique IS NULL"))
+    db.session.commit()
+
+    def done(key):
+        return db.session.get(Setting, key) is not None
+
+    def mark(key):
+        db.session.add(Setting(key=key, value='1'))
+
+    if not done('_mig_pass_v2'):
+        by = {p.code: p for p in Pass.query.all()}
+        for code, d in PASS_DEFAULTS_BY_CODE.items():
+            p = by.get(code)
+            if not p:
+                continue
+            if p.parent_code is None and d['parent_code'] in by:
+                p.parent_code = d['parent_code']
+            if p.capacite is None:
+                p.capacite = d['capacite']
+            # Contenu remplacé seulement s'il est encore celui d'origine (jamais une édition de l'admin).
+            if (p.features or '').strip() == LEGACY_FEATURES.get(code, '').strip():
+                p.features = d['features']
+        mark('_mig_pass_v2')
+    if not done('_mig_groupes_v1'):
+        have = {g.pass_code for g in GroupTariff.query.all()}
+        codes = {p.code for p in Pass.query.all()}
+        for g in GROUP_TARIFFS:
+            if g['pass_code'] in codes and g['pass_code'] not in have:
+                db.session.add(GroupTariff(**g))
+        mark('_mig_groupes_v1')
+    db.session.commit()
+
+
 with app.app_context():
     db.create_all()
     ensure_columns()
     seed()
+    migrate_data()
 
 if __name__ == '__main__':
     app.run(debug=False, host='127.0.0.1', port=5000)

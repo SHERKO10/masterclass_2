@@ -29,7 +29,7 @@ Administration : `/admin` (ou `/<ADMIN_PREFIX>` si la variable est définie ; MF
 | Objectifs | les 6 objectifs de la page À propos |
 | Pass et tarifs | prix Early Bird, standard, pro, contenu de chaque pass |
 | Réglages | titres, date et compte à rebours, lieu, textes, contacts, numéros Tmoney et Flooz, nombre de places |
-| Logo et vidéos | vos fichiers `hero.mp4` (accueil) et `ticker.mp4` (inscription), et le logo |
+| Logo, photos et vidéos | le logo, la vidéo d’accueil, et pour chaque page (Inscription, À propos, Intervenants, Programme, Partenaires, Contact) une photo ou une vidéo MP4 de fond |
 
 ## Mise à jour d'une installation existante
 

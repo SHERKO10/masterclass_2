@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% from '_m.html' import btn, head, slideshow, typed %}
+{% extends 'base.html' %}{% from '_m.html' import btn, head, slideshow, typed, ladder %}
 {% block body %}home{% endblock %}
 {% block main %}
 <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><filter id="rough" x="-6%" y="-12%" width="112%" height="124%"><feTurbulence type="fractalNoise" baseFrequency="0.03 0.55" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="11" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
@@ -49,6 +49,15 @@
 </section>
 {% endif %}
 
+{% if tiers %}
+<section class="sec" id="pass">
+  <div class="wrap">
+    {{ head('Les pass', 'Chaque pass inclut le précédent', 'Choisissez votre niveau : un pass supérieur contient automatiquement tous les avantages des pass d’en dessous.') }}
+    {{ ladder(tiers) }}
+  </div>
+</section>
+{% endif %}
+
 {% if audience %}
 <section class="sec">
   <div class="wrap">
@@ -82,7 +91,7 @@
     {% set reps = (10 // (speakers|length)) + 1 %}
     <div class="track">
       {% for copy in (0, 1) %}{% for _ in range(reps) %}{% for s in speakers %}
-      <a class="mq" href="{{ url_for('speakers') }}" {% if copy %}aria-hidden="true" tabindex="-1"{% endif %}>
+      <a class="mq" href="{{ url_for('speaker', slug=speaker_slug(s)) }}" {% if copy %}aria-hidden="true" tabindex="-1"{% endif %}>
         {% if s.photo %}<img src="{{ s.photo|mu }}" alt="{{ s.nom if not copy }}" loading="lazy">{% else %}<span class="ph">{{ s.nom[:1] }}</span>{% endif %}
         <span class="cap"><b>{{ s.nom }}</b><small>{{ s.role }}</small></span>
       </a>

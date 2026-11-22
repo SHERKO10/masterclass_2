@@ -5,14 +5,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}{{ S.hero_title }} {{ S.hero_ribbon }}{% endblock %} | Tech Campus Club IPNET</title>
-<meta name="description" content="{{ S.hero_theme }}. {{ S.event_date }}, {{ S.venue }}.">
-<meta name="theme-color" content="#ffffff">
+<meta name="description" content="{% block desc %}{{ S.hero_theme }}. {{ S.event_date }}, {{ S.venue }}.{% endblock %}">
+<meta name="theme-color" content="#0F172A">
 <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo.png') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Onest:wght@400;500;600&family=Oxanium:wght@500;600;700;800&display=swap">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 <script defer src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% block head_extra %}{% endblock %}
 </head>
 <body class="{% block body %}{% endblock %}">
 <div class="prog" aria-hidden="true"></div>
@@ -24,7 +25,7 @@
     </a>
     <nav id="nav" aria-label="Navigation principale">
       {% for ep, label in [('index','Accueil'),('about','À propos'),('programme','Programme'),('speakers','Intervenants'),('partners','Partenaires'),('contact','Contact')] %}
-      <a href="{{ url_for(ep) }}"{% if request.endpoint == ep %} aria-current="page"{% endif %}>{{ label }}</a>
+      <a href="{{ url_for(ep) }}"{% if request.endpoint == ep or (ep == 'speakers' and request.endpoint == 'speaker') %} aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
     <a class="btn sm hcta" href="{{ url_for('register') }}"><span>Réserver</span>{{ arrow() }}</a>
