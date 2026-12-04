@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import sys
 import time
 import unicodedata
@@ -20,7 +21,7 @@ import click
 import segno
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from flask import (Flask, Response, abort, flash, g, redirect, render_template,
+from flask import (Flask, Response, abort, flash, g, redirect, render_template, send_file,
                    request, session, url_for)
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -30,6 +31,7 @@ from sqlalchemy import func, inspect, text
 from sqlalchemy.exc import IntegrityError
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+import backup
 import mfa
 import pricing
 from content import (DEFAULTS, GROUP_TARIFFS, LEGACY_FEATURES, PASS_DEFAULTS_BY_CODE,
@@ -183,6 +185,9 @@ def limit_public_body():
     # Doit être enregistré AVANT CSRFProtect, qui lit le corps de la requête.
     if not (request.path == ADMIN or request.path.startswith(ADMIN + '/')):
         request.max_content_length = 64 * 1024
+    elif request.path == ADMIN + '/sauvegarde/import':
+        # L'archive contient aussi les vidéos : plafond dédié (BACKUP_MAX_MB, 600 Mo par défaut).
+        request.max_content_length = int(os.environ.get('BACKUP_MAX_MB', '600')) * 1024 * 1024
 
 
 CSRFProtect(app)
@@ -1249,6 +1254,107 @@ def admin_media():
             flash(str(e), 'err')
         return redirect(url_for('admin_media'))
     return render_template('admin/media.html', items=[(k, v[0], v[1], settings()[k]) for k, v in MEDIA.items()])
+
+
+# ---------- Sauvegarde : export / import complet du site ----------
+def _reauth(user):
+    """Mot de passe (et code MFA si activé) exigés avant une action destructrice."""
+    ok = True
+    try:
+        ph.verify(user.password_hash, request.form.get('password', ''))
+    except (VerificationError, InvalidHashError):
+        ok = False
+    if user.totp_secret:
+        step = mfa.check(mfa.decrypt(user.totp_secret, app.config['SECRET_KEY']),
+                         request.form.get('code', ''), user.totp_last_step)
+        if step is None:
+            return False
+        user.totp_last_step = step
+    return ok
+
+
+@app.get(f'{ADMIN}/sauvegarde')
+@admin_required
+def admin_backup():
+    return render_template('admin/backup.html', mfa_on=bool(g.admin.totp_secret),
+                           max_mb=int(os.environ.get('BACKUP_MAX_MB', '600')))
+
+
+@app.post(f'{ADMIN}/sauvegarde/export')
+@admin_required
+@limiter.limit('10 per hour')
+def admin_backup_export():
+    personal = request.form.get('personal') == '1'
+    try:
+        path, manifest = backup.build_archive(storage, include_personal=personal)
+    except Exception:
+        app.logger.exception('backup export failed')
+        flash('Export impossible. Consultez les journaux du serveur.', 'err')
+        return redirect(url_for('admin_backup'))
+    audit('backup_export', logging.WARNING, admin=g.admin.id, personal=int(personal), media=manifest['media'])
+    name = f'masterclass-sauvegarde-{datetime.now():%Y%m%d-%H%M}.zip'
+    resp = send_file(path, mimetype='application/zip', as_attachment=True, download_name=name, max_age=0)
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.call_on_close(lambda: os.path.exists(path) and os.unlink(path))
+    return resp
+
+
+@app.post(f'{ADMIN}/sauvegarde/import')
+@admin_required
+@limiter.limit('5 per hour')
+def admin_backup_import():
+    file = request.files.get('file')
+    if request.form.get('confirm', '').strip().upper() != 'REMPLACER':
+        flash('Tapez REMPLACER pour confirmer.', 'err')
+    elif not file or not file.filename:
+        flash('Choisissez le fichier .zip de sauvegarde.', 'err')
+    elif not _reauth(g.admin):
+        audit('backup_import_refused', logging.WARNING, admin=g.admin.id)
+        flash('Mot de passe ou code incorrect.', 'err')
+    else:
+        personal = request.form.get('personal') == '1'
+        try:
+            res = backup.restore_archive(file.stream, storage, include_personal=personal)
+        except backup.BackupError as e:
+            audit('backup_import_failed', logging.WARNING, admin=g.admin.id)
+            flash(f'Import refusé : {e}', 'err')
+        except Exception:
+            app.logger.exception('backup import failed')
+            flash('Import impossible. Consultez les journaux du serveur.', 'err')
+        else:
+            audit('backup_import', logging.WARNING, admin=g.admin.id, media=res['media'], personal=int(res['personal']))
+            n = sum(res['counts'].values())
+            msg = f'Import terminé : {n} élément(s) et {res["media"]} média(s) restaurés.'
+            if res['missing']:
+                msg += f' {len(res["missing"])} média(s) cités par les données manquaient dans l’archive.'
+            flash(msg, 'ok')
+    return redirect(url_for('admin_backup'))
+
+
+@app.cli.command('export-site')
+@click.argument('output')
+@click.option('--personal', is_flag=True, help='Inclure inscriptions et messages (données personnelles).')
+def export_site(output, personal):
+    """Exporte tout le site (contenu + médias) dans un fichier .zip."""
+    path, m = backup.build_archive(storage, include_personal=personal)
+    shutil.move(path, output)
+    click.echo(f'Archive écrite : {output} ({m["media"]} média(s)).')
+
+
+@app.cli.command('import-site')
+@click.argument('archive')
+@click.option('--personal', is_flag=True, help='Restaurer aussi inscriptions et messages si présents.')
+@click.option('--yes', is_flag=True, help='Confirmer le remplacement du contenu.')
+def import_site(archive, personal, yes):
+    """Remplace le contenu du site par celui d'une archive .zip."""
+    if not yes:
+        raise click.ClickException('Ajoutez --yes : le contenu actuel du site sera remplacé.')
+    try:
+        with open(archive, 'rb') as f:
+            res = backup.restore_archive(f, storage, include_personal=personal)
+    except backup.BackupError as e:
+        raise click.ClickException(str(e))
+    click.echo(f'Import terminé : {sum(res["counts"].values())} élément(s), {res["media"]} média(s).')
 
 
 @app.get(f'{ADMIN}/messages')

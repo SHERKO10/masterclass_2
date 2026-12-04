@@ -192,6 +192,92 @@ print('ok')''')
 
 
 @test
+def backup_roundtrip():
+    arc = os.path.join(tempfile.mkdtemp(), 'site.zip')
+    rc, out = run(PRELUDE + f"""
+login()
+def up(key, name, data):
+    t = tok('/admin/medias')
+    return c.post('/admin/medias', data={{'key': key, 'file': (io.BytesIO(data), name), 'csrf_token': t}}, content_type='multipart/form-data', follow_redirects=True).get_data(True)
+assert 'Média mis à jour' in up('media_page_apropos', 'p.png', png())
+assert 'Média mis à jour' in up('media_ticker', 'v.mp4', MP4)
+from models import Speaker, Registration, Message, Setting, Pass
+with app.app_context():
+    db.session.add(Speaker(nom='Jean Test', role='Pentester', bio='Une bio.', photo=Setting.query.get('media_page_apropos').value, ordre=3))
+    db.session.add(Setting(key='venue', value='Salle Test'))
+    db.session.add(Registration(id='REF123', nom='Doe', prenom='Jo', email='jo@x.tg', telephone='+22890000000', pass_code='x', categorie='etudiant', montant=1000, token='t'*32))
+    db.session.add(Message(nom='Ann', email='a@x.tg', message='salut'))
+    db.session.commit()
+def export(personal):
+    r = c.post('/admin/sauvegarde/export', data={{'csrf_token': tok('/admin/sauvegarde'), **({{'personal': '1'}} if personal else {{}})}})
+    assert r.status_code == 200 and r.mimetype == 'application/zip', r.status_code
+    return r.data
+import zipfile
+z = zipfile.ZipFile(io.BytesIO(export(False)))
+names = z.namelist()
+assert 'data.json' in names and sum(n.startswith('media/') for n in names) == 2, names
+raw = z.read('data.json').decode()
+assert 'jo@x.tg' not in raw and 'password_hash' not in raw and 'totp' not in raw and 'Jean Test' in raw
+open({arc!r}, 'wb').write(export(True))
+assert 'jo@x.tg' in zipfile.ZipFile({arc!r}).read('data.json').decode()
+print('ok')""")
+    if rc != 0:
+        return False, out
+    rc, out = run(PRELUDE + f"""
+login()
+from app import limiter
+limiter.enabled = False
+from models import Speaker, Registration, Message, Setting, AdminUser
+def imp(data, **kw):
+    t = tok('/admin/sauvegarde')
+    return c.post('/admin/sauvegarde/import', data={{'csrf_token': t, **kw, 'file': (io.BytesIO(data), 'x.zip')}}, content_type='multipart/form-data', follow_redirects=True).get_data(True)
+blob = open({arc!r}, 'rb').read()
+# refus : confirmation, mot de passe
+assert 'Tapez REMPLACER' in imp(blob, password={PW!r}, confirm='non')
+assert 'Mot de passe ou code incorrect' in imp(blob, password='mauvais', confirm='REMPLACER')
+with app.app_context(): assert Speaker.query.count() == 0
+# refus : archives invalides
+assert 'archive .zip valide' in imp(b'pas un zip', password={PW!r}, confirm='REMPLACER')
+import zipfile, json
+def mk(files):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w') as z:
+        for n, d in files.items(): z.writestr(n, d)
+    return b.getvalue()
+man = json.dumps({{'format': 1}})
+good = {{t: [] for t in ['settings','passes','tarifs_groupe','intervenants','partenaires','programme','objectifs','blocs','galerie']}}
+assert 'incomplète' in imp(mk({{'data.json': '{{}}'}}), password={PW!r}, confirm='REMPLACER')
+bad = dict(good, intervenants=[{{'id': 1, 'nom': 'X', 'role': 'Y', 'photo': '../../etc/passwd'}}])
+assert 'nom de fichier invalide' in imp(mk({{'manifest.json': man, 'data.json': json.dumps(bad)}}), password={PW!r}, confirm='REMPLACER')
+bad = dict(good, intervenants=[{{'id': 1, 'nom': 'X', 'role': 'Y', 'photo': 'images/a.webp'}}])
+assert 'pas un fichier' in imp(mk({{'manifest.json': man, 'data.json': json.dumps(bad), 'media/images/a.webp': b'<script>alert(1)</script>'}}), password={PW!r}, confirm='REMPLACER')
+bad = dict(good, intervenants=[{{'id': 1, 'nom': 'X', 'role': 'Y'}}, {{'id': 1, 'nom': 'Z', 'role': 'Y'}}])
+assert 'double' in imp(mk({{'manifest.json': man, 'data.json': json.dumps(bad)}}), password={PW!r}, confirm='REMPLACER')
+bad = dict(good, intervenants=[{{'id': 'abc', 'nom': 'X', 'role': 'Y'}}])
+assert 'entier' in imp(mk({{'manifest.json': man, 'data.json': json.dumps(bad)}}), password={PW!r}, confirm='REMPLACER')
+with app.app_context(): assert Speaker.query.count() == 0
+# import réel, sans données personnelles
+h = imp(blob, password={PW!r}, confirm='REMPLACER')
+assert 'Import terminé' in h, h[-600:]
+with app.app_context():
+    sp = Speaker.query.one(); assert sp.nom == 'Jean Test' and sp.ordre == 3 and sp.photo.startswith('images/')
+    assert Setting.query.get('venue').value == 'Salle Test'
+    assert Registration.query.count() == 0 and Message.query.count() == 0
+    assert AdminUser.query.count() == 1
+    ph_ = sp.photo
+assert c.get('/media/' + ph_).status_code == 200
+assert c.get('/intervenant/jean-test').status_code == 200
+a = c.get('/a-propos').get_data(True); assert 'class="bgm"' in a
+r = c.get(re.search(r'<video src="([^"]+)"', c.get('/inscription').get_data(True)).group(1)); assert r.status_code == 200
+# import avec données personnelles
+assert 'Import terminé' in imp(blob, password={PW!r}, confirm='REMPLACER', personal='1')
+with app.app_context():
+    assert Registration.query.one().email == 'jo@x.tg' and Message.query.count() == 1 and Speaker.query.count() == 1
+print('ok')""")
+    return rc == 0, out
+
+
+@test
 def public_body_limit_and_ticket():
     rc, out = run(PRELUDE + '''
 r = c.post('/contact', data={'nom': 'a', 'email': 'a@b.co', 'message': 'x' * 100000, 'csrf_token': tok('/contact')})

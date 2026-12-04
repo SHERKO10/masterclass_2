@@ -65,6 +65,13 @@ class LocalStorage:
                 os.unlink(tmp)
             raise
 
+    def read_into(self, key, fileobj):
+        """Copie le fichier dans fileobj (export de sauvegarde)."""
+        if not valid_key(key):
+            raise ValueError('Nom de fichier invalide.')
+        with open(self.root / key, 'rb') as f:
+            shutil.copyfileobj(f, fileobj, 1024 * 1024)
+
     def delete(self, key):
         if not valid_key(key):
             return
@@ -109,6 +116,11 @@ class S3Storage:
         self.client.upload_fileobj(
             body, self.bucket, self._k(key),
             ExtraArgs={'ContentType': ctype, 'CacheControl': f'public, max-age={CACHE_SECONDS}'})
+
+    def read_into(self, key, fileobj):
+        if not valid_key(key):
+            raise ValueError('Nom de fichier invalide.')
+        self.client.download_fileobj(self.bucket, self._k(key), fileobj)
 
     def delete(self, key):
         if valid_key(key):

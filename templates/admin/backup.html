@@ -1,0 +1,27 @@
+{% extends 'admin/base.html' %}{% from '_m.html' import csrf %}
+{% block title %}Sauvegarde et export{% endblock %}
+{% block main %}
+<h1>Sauvegarde et export</h1>
+<p class="mut">Déplacez tout le site vers une autre instance : contenus, réglages, pass et tarifs, intervenants, programme, partenaires, galerie, ainsi que toutes les photos et vidéos. Les comptes administrateurs ne sont jamais exportés : sur la nouvelle instance, vous vous connectez avec les identifiants définis dans ses variables d’environnement.</p>
+
+<form method="post" action="{{ url_for('admin_backup_export') }}" class="aform">
+  {{ csrf() }}
+  <h2>1. Exporter</h2>
+  <label class="chk"><input type="checkbox" name="personal" value="1"> Inclure aussi les inscriptions et les messages (données personnelles)</label>
+  <p class="mut">Sans cette case, l’archive ne contient aucun nom, e-mail ni numéro de téléphone. Si vous la cochez, conservez le fichier comme un document confidentiel et supprimez-le après l’import.</p>
+  <div><button class="b">Télécharger l’archive (.zip)</button></div>
+  <p class="mut">Le fichier peut être volumineux si vous avez des vidéos : patientez jusqu’à la fin du téléchargement.</p>
+</form>
+
+<form method="post" action="{{ url_for('admin_backup_import') }}" enctype="multipart/form-data" class="aform" style="margin-top:2.4rem">
+  {{ csrf() }}
+  <h2>2. Importer une archive</h2>
+  <p><b>Attention :</b> l’import remplace tout le contenu actuel de ce site (intervenants, programme, pass, réglages, galerie…). Les comptes administrateurs et les inscriptions déjà reçues ne sont pas touchés, sauf si vous cochez la case ci-dessous. Faites d’abord une sauvegarde de cette instance.</p>
+  <label>Fichier de sauvegarde (.zip, {{ max_mb }} Mo maximum)<input type="file" name="file" accept=".zip,application/zip" required></label>
+  <label class="chk"><input type="checkbox" name="personal" value="1"> Restaurer aussi les inscriptions et les messages (remplace ceux de ce site, si l’archive les contient)</label>
+  <label>Votre mot de passe<input type="password" name="password" required autocomplete="current-password"></label>
+  {% if mfa_on %}<label>Code actuel à 6 chiffres<input name="code" required inputmode="numeric" maxlength="7" autocomplete="one-time-code"></label>{% endif %}
+  <label>Pour confirmer, tapez REMPLACER<input name="confirm" required autocomplete="off"></label>
+  <div><button class="b">Importer et remplacer</button></div>
+</form>
+{% endblock %}
