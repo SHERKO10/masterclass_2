@@ -31,6 +31,7 @@ Administration : `/admin` (ou `/<ADMIN_PREFIX>` si la variable est définie ; MF
 | Réglages | titres, date et compte à rebours, lieu, textes, contacts, numéros Tmoney et Flooz, nombre de places |
 | Logo, photos et vidéos | le logo, la vidéo d’accueil, et pour chaque page (Inscription, À propos, Intervenants, Programme, Partenaires, Contact) une photo ou une vidéo MP4 de fond |
 | Sauvegarde et export | export / import complet du site (contenu et médias) pour le migrer vers une autre instance, voir DOCUMENTATION_SAUVEGARDE.md |
+| Équipe d’accueil, Scanner, Billets | comptes « scan seulement », page de contrôle des billets par caméra et billets PNG/PDF aux couleurs TCC, voir DOCUMENTATION_SCAN.md |
 
 ## Mise à jour d'une installation existante
 

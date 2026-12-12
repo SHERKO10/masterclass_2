@@ -23,6 +23,8 @@ class AdminUser(db.Model):
     # SECURITY HARDENING : MFA/TOTP optionnel (NULL = MFA désactivé). Secret chiffré, jamais en clair.
     totp_secret = db.Column(db.String(255), nullable=True)
     totp_last_step = db.Column(db.BigInteger, nullable=True)
+    # 'admin' : accès complet ; 'scanner' : équipe d'accueil, uniquement la page de contrôle des billets.
+    role = db.Column(db.String(12), nullable=False, default='admin', server_default='admin')
 
 
 class Pass(db.Model):

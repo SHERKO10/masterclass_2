@@ -52,3 +52,10 @@ body.loginpg{display:grid;grid-template-columns:minmax(0,1fr);place-items:center
 .login label{display:grid;gap:.35rem;color:var(--mut);font-size:.86rem;font-weight:500}.login .b{width:100%;min-height:46px}
 
 .two>section{min-width:0;overflow-x:auto}.two table{min-width:0}
+
+/* équipe d'accueil et billets */
+.cred{background:#ecfdf3;border:1px solid #a6e4c1;border-radius:14px;padding:1rem 1.2rem;margin:1rem 0 1.4rem}
+.cred h2{margin:0 0 .4rem}.cred dl{display:grid;grid-template-columns:max-content 1fr;gap:.35rem 1rem;margin:.8rem 0;font-size:1.05rem}
+.cred dt{color:var(--mut)}.cred dd{font-weight:700;user-select:all}
+.bar-top .acts{display:flex;gap:.5rem;flex-wrap:wrap}
+.tk-dl{display:inline-flex;gap:.3rem;margin-top:.3rem}

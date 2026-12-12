@@ -1,0 +1,35 @@
+{% extends 'admin/base.html' %}{% from '_m.html' import csrf %}
+{% block title %}Équipe d’accueil{% endblock %}
+{% block main %}
+<h1>Équipe d’accueil (scan des billets)</h1>
+<p class="mut">Ces comptes ne servent qu’à scanner les billets à l’entrée. Ils n’ont accès à rien d’autre : ni inscriptions, ni réglages, ni contenu du site. Chaque personne de l’accueil se connecte avec son propre compte, sur la même page de connexion que vous.</p>
+
+{% if cred %}
+<div class="cred" role="alert">
+  <h2>{{ 'Compte prêt' if not cred.reset else 'Nouveau mot de passe' }}</h2>
+  <p>Notez ces identifiants et transmettez-les maintenant : <b>le mot de passe ne sera plus jamais affiché.</b></p>
+  <dl><dt>Identifiant</dt><dd class="mono">{{ cred.username }}</dd><dt>Mot de passe</dt><dd class="mono">{{ cred.password }}</dd></dl>
+  <p class="mut">Page de connexion : <span class="mono">{{ url_for('admin_login', _external=True) }}</span> (la page de scan s’ouvre automatiquement).</p>
+</div>
+{% endif %}
+
+<div class="scroll"><table>
+  <thead><tr><th>Identifiant</th><th>Actions</th></tr></thead>
+  <tbody>
+  {% for u in staff %}
+  <tr><td class="mono">{{ u.username }}</td><td class="acts">
+    <form method="post" action="{{ url_for('admin_team_reset', uid=u.id) }}" data-confirm="Générer un nouveau mot de passe pour {{ u.username }} ? L’ancien cessera de fonctionner immédiatement.">{{ csrf() }}<button class="b sm ghost">Nouveau mot de passe</button></form>
+    <form method="post" action="{{ url_for('admin_team_delete', uid=u.id) }}" data-confirm="Supprimer le compte {{ u.username }} ?">{{ csrf() }}<button class="b sm danger">Supprimer</button></form>
+  </td></tr>
+  {% else %}<tr><td colspan="2" class="mut">Aucun compte pour le moment.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+
+<form method="post" action="{{ url_for('admin_team_create') }}" class="aform" style="margin-top:2rem">
+  {{ csrf() }}
+  <h2>Ajouter un compte de scan</h2>
+  <label>Identifiant<input name="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" autocomplete="off" placeholder="ex. accueil1"></label>
+  <label>Mot de passe (facultatif)<input name="password" type="password" minlength="12" autocomplete="new-password" placeholder="Laissez vide pour en générer un"></label>
+  <div><button class="b">Créer le compte</button></div>
+</form>
+{% endblock %}

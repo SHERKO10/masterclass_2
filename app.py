@@ -8,10 +8,12 @@ import re
 import secrets
 import shutil
 import sys
+import tempfile
 import time
 import unicodedata
 import uuid
 import warnings
+import zipfile
 from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
@@ -21,7 +23,7 @@ import click
 import segno
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from flask import (Flask, Response, abort, flash, g, redirect, render_template, send_file,
+from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_template, send_file,
                    request, session, url_for)
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -34,6 +36,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 import backup
 import mfa
 import pricing
+import tickets
 from content import (DEFAULTS, GROUP_TARIFFS, LEGACY_FEATURES, PASS_DEFAULTS_BY_CODE,
                      SETTINGS, seed)
 from models import (AdminUser, Block, GroupTariff, Message, Objective, Partner, Pass, Registration,
@@ -484,7 +487,8 @@ def secure_headers(r):
     r.headers['X-Content-Type-Options'] = 'nosniff'
     r.headers['X-Frame-Options'] = 'DENY'
     r.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-    r.headers['Permissions-Policy'] = ('camera=(), microphone=(), geolocation=(), payment=(), usb=(), '
+    cam = '(self)' if request.path == ADMIN + '/scan' else '()'     # caméra : page de scan uniquement
+    r.headers['Permissions-Policy'] = (f'camera={cam}, microphone=(), geolocation=(), payment=(), usb=(), '
                                        'accelerometer=(), gyroscope=(), magnetometer=(), interest-cohort=()')
     r.headers['Cross-Origin-Opener-Policy'] = 'same-origin'
     r.headers['Cross-Origin-Resource-Policy'] = 'same-site'
@@ -797,19 +801,32 @@ def current_admin():
     return user
 
 
-def admin_required(fn):
-    @wraps(fn)
-    def wrapper(*a, **k):
-        user = current_admin()
-        if not user:
-            if session.get('uid'):
-                audit('session_expired_or_revoked')
-            session.clear()
-            return redirect(url_for('admin_login'))
-        g.admin = user
-        session['ts'] = time.time()
-        return fn(*a, **k)
-    return wrapper
+def role_required(*roles):
+    """Accès réservé à certains rôles. 'admin' : tout ; 'scanner' : uniquement le contrôle des billets."""
+    def deco(fn):
+        @wraps(fn)
+        def wrapper(*a, **k):
+            user = current_admin()
+            if not user:
+                if session.get('uid'):
+                    audit('session_expired_or_revoked')
+                session.clear()
+                return redirect(url_for('admin_login'))
+            role = user.role or 'admin'
+            if role not in roles:
+                audit('forbidden_role', logging.WARNING, user=fp(user.username), role=role, path=request.path)
+                if role == 'scanner':
+                    return redirect(url_for('admin_scan'))
+                abort(403)
+            g.admin = user
+            session['ts'] = time.time()
+            return fn(*a, **k)
+        return wrapper
+    return deco
+
+
+admin_required = role_required('admin')
+staff_required = role_required('admin', 'scanner')
 
 
 def _login_key():
@@ -1256,6 +1273,171 @@ def admin_media():
     return render_template('admin/media.html', items=[(k, v[0], v[1], settings()[k]) for k, v in MEDIA.items()])
 
 
+# ---------- Contrôle d'accès : scan des billets (équipe d'accueil) ----------
+REF_RE = re.compile(r'TCC-\d{4}-[A-Z0-9]{4}')
+
+
+def _scan_ref(raw):
+    """Extrait la référence d'un QR (URL /verifier/<ref>), d'une référence complète ou de ses 4 derniers caractères."""
+    raw = (raw or '').strip().upper()[:300]
+    m = REF_RE.search(raw)
+    if m:
+        return m.group(0)
+    if re.fullmatch(r'[A-Z0-9]{4}', raw):
+        return f'TCC-{datetime.now().year}-{raw}'
+    return None
+
+
+@app.get(f'{ADMIN}/scan')
+@staff_required
+def admin_scan():
+    return render_template('admin/scan.html')
+
+
+@app.post(f'{ADMIN}/scan/check')
+@staff_required
+@limiter.limit('240 per minute', key_func=lambda: 'scan:' + str(session.get('uid', '-')))
+def admin_scan_check():
+    data = request.get_json(silent=True) or {}
+    ref = _scan_ref(data.get('code') if isinstance(data, dict) else '')
+    r = db.session.get(Registration, ref) if ref else None
+    if not r:
+        audit('scan', ref=ref or '-', result='unknown', by=g.admin.id)
+        return jsonify(state='unknown', title='ACCÈS REFUSÉ', message='Billet introuvable. Ce QR code ne correspond à aucune réservation.')
+    p = Pass.query.filter_by(code=r.pass_code).first()
+    info = dict(ref=r.id, name=f'{r.nom.upper()} {r.prenom}', pass_name=p.nom if p else r.pass_code,
+                category='Étudiant' if r.categorie == 'etudiant' else 'Professionnel',
+                quantity=r.quantite or 1, organisation=r.organisation or '')
+    table = {
+        'confirme': ('valid', 'ACCÈS AUTORISÉ', 'Billet valide. Le participant peut entrer.'),
+        'en_attente': ('pending', 'EN ATTENTE DE VALIDATION',
+                       'Paiement non confirmé. Veuillez patienter : ne pas laisser entrer avant validation.'),
+        'annule': ('cancelled', 'ACCÈS REFUSÉ', 'Réservation annulée. Ce billet n’est plus valable.'),
+    }
+    state, title, message = table.get(r.statut, ('unknown', 'ACCÈS REFUSÉ', 'Statut inconnu.'))
+    audit('scan', ref=r.id, result=state, by=g.admin.id)
+    return jsonify(state=state, title=title, message=message, **info)
+
+
+# ---------- Équipe d'accueil : comptes « scan seulement » ----------
+USERNAME_RE = re.compile(r'[A-Za-z0-9._-]{3,40}')
+
+
+def _gen_password():
+    alpha = 'abcdefghjkmnpqrstuvwxyz23456789'
+    return '-'.join(''.join(secrets.choice(alpha) for _ in range(4)) for _ in range(4))
+
+
+@app.get(f'{ADMIN}/equipe')
+@admin_required
+def admin_team():
+    return render_template('admin/team.html', staff=AdminUser.query.filter_by(role='scanner').order_by(AdminUser.username).all(),
+                           cred=None)
+
+
+@app.post(f'{ADMIN}/equipe/creer')
+@admin_required
+@limiter.limit('30 per hour')
+def admin_team_create():
+    uname = request.form.get('username', '').strip()
+    pw = request.form.get('password', '')
+    err = None
+    if not USERNAME_RE.fullmatch(uname):
+        err = 'Identifiant : 3 à 40 caractères (lettres, chiffres, point, tiret, souligné).'
+    elif AdminUser.query.filter_by(username=uname).first():
+        err = 'Cet identifiant existe déjà.'
+    elif pw and len(pw) < 12:
+        err = 'Mot de passe trop court (12 caractères minimum), ou laissez vide pour en générer un.'
+    if err:
+        flash(err, 'err')
+        return redirect(url_for('admin_team'))
+    generated = not pw
+    pw = pw or _gen_password()
+    db.session.add(AdminUser(username=uname, password_hash=ph.hash(pw), role='scanner'))
+    db.session.commit()
+    audit('scanner_created', admin=g.admin.id, user=fp(uname))
+    return render_template('admin/team.html', staff=AdminUser.query.filter_by(role='scanner').order_by(AdminUser.username).all(),
+                           cred=dict(username=uname, password=pw, generated=generated))
+
+
+@app.post(f'{ADMIN}/equipe/<int:uid>/mot-de-passe')
+@admin_required
+@limiter.limit('30 per hour')
+def admin_team_reset(uid):
+    u = db.session.get(AdminUser, uid)
+    if not u or u.role != 'scanner':
+        abort(404)
+    pw = _gen_password()
+    u.password_hash = ph.hash(pw)          # invalide aussi ses sessions en cours
+    db.session.commit()
+    audit('scanner_password_reset', admin=g.admin.id, user=fp(u.username))
+    return render_template('admin/team.html', staff=AdminUser.query.filter_by(role='scanner').order_by(AdminUser.username).all(),
+                           cred=dict(username=u.username, password=pw, generated=True, reset=True))
+
+
+@app.post(f'{ADMIN}/equipe/<int:uid>/supprimer')
+@admin_required
+def admin_team_delete(uid):
+    u = db.session.get(AdminUser, uid)
+    if not u or u.role != 'scanner':
+        abort(404)
+    audit('scanner_deleted', admin=g.admin.id, user=fp(u.username))
+    db.session.delete(u)
+    db.session.commit()
+    flash('Compte supprimé.', 'ok')
+    return redirect(url_for('admin_team'))
+
+
+# ---------- Billets téléchargeables (réservations confirmées) ----------
+def _ticket_image(r):
+    p = Pass.query.filter_by(code=r.pass_code).first()
+    return tickets.render_ticket(r, p.nom if p else r.pass_code, settings(),
+                                 url_for('verify', ref=r.id, _external=True))
+
+
+def _ticket_name(r, ext):
+    base = re.sub(r'[^A-Za-z0-9]+', '-', f'{r.nom} {r.prenom}'.encode('ascii', 'ignore').decode()).strip('-')
+    return f'Billet-{r.id}-{base}.{ext}' if base else f'Billet-{r.id}.{ext}'
+
+
+@app.get(f'{ADMIN}/inscriptions/<ref>/billet.<fmt>')
+@admin_required
+@limiter.limit('300 per hour')
+def admin_ticket(ref, fmt):
+    r = db.session.get(Registration, ref) or abort(404)
+    if fmt not in ('png', 'pdf'):
+        abort(404)
+    if r.statut != 'confirme':
+        flash('Seuls les billets des réservations confirmées peuvent être téléchargés.', 'err')
+        return redirect(url_for('admin_regs'))
+    img = _ticket_image(r)
+    buf = tickets.to_png(img) if fmt == 'png' else tickets.to_pdf(img, f'Billet {r.id}')
+    audit('ticket_download', admin=g.admin.id, ref=r.id, fmt=fmt)
+    return send_file(buf, mimetype='image/png' if fmt == 'png' else 'application/pdf', as_attachment=True,
+                     download_name=_ticket_name(r, fmt), max_age=0)
+
+
+@app.get(f'{ADMIN}/inscriptions/billets.zip')
+@admin_required
+@limiter.limit('10 per hour')
+def admin_tickets_zip():
+    rows = Registration.query.filter_by(statut='confirme').order_by(Registration.created_at).all()
+    if not rows:
+        flash('Aucune réservation confirmée pour le moment.', 'err')
+        return redirect(url_for('admin_regs'))
+    fmt = 'pdf' if request.args.get('fmt') == 'pdf' else 'png'
+    tmp = tempfile.SpooledTemporaryFile(max_size=32 * 1024 * 1024)
+    with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_STORED) as zf:
+        for r in rows:
+            img = _ticket_image(r)
+            data = (tickets.to_png(img) if fmt == 'png' else tickets.to_pdf(img, f'Billet {r.id}')).getvalue()
+            zf.writestr(_ticket_name(r, fmt), data)
+    tmp.seek(0)
+    audit('tickets_zip', admin=g.admin.id, count=len(rows), fmt=fmt)
+    return send_file(tmp, mimetype='application/zip', as_attachment=True,
+                     download_name=f'Billets-confirmes-{datetime.now():%Y%m%d-%H%M}.zip', max_age=0)
+
+
 # ---------- Sauvegarde : export / import complet du site ----------
 def _reauth(user):
     """Mot de passe (et code MFA si activé) exigés avant une action destructrice."""
@@ -1406,7 +1588,8 @@ def ensure_columns():
     # jamais d'une entrée utilisateur : le text() est sûr.
     wanted = {
         'partenaires': (('description', 'TEXT'), ('tags', 'VARCHAR(200)')),
-        'users_admin': (('totp_secret', 'VARCHAR(255)'), ('totp_last_step', 'BIGINT')),
+        'users_admin': (('totp_secret', 'VARCHAR(255)'), ('totp_last_step', 'BIGINT'),
+                        ('role', "VARCHAR(12) NOT NULL DEFAULT 'admin'")),
         # Refonte inscriptions / pass : colonnes ajoutées sans toucher aux données existantes.
         'passes': (('price_pro_early', 'INTEGER'), ('parent_code', 'VARCHAR(20)'), ('capacite', 'INTEGER')),
         'inscriptions': (('quantite', 'INTEGER NOT NULL DEFAULT 1'), ('montant_unitaire', 'INTEGER'),

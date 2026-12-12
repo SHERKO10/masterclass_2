@@ -1,7 +1,9 @@
 {% extends 'admin/base.html' %}{% from '_m.html' import csrf %}
 {% block title %}Inscriptions{% endblock %}
 {% block main %}
-<div class="bar-top"><h1>Inscriptions</h1><a class="b" href="{{ url_for('admin_export', **request.args) }}">Exporter en CSV</a></div>
+<div class="bar-top"><h1>Inscriptions</h1><div class="acts">
+  <a class="b ghost" href="{{ url_for('admin_tickets_zip') }}">Tous les billets confirmés (.zip)</a>
+  <a class="b" href="{{ url_for('admin_export', **request.args) }}">Exporter en CSV</a></div></div>
 <form class="filters" method="get">
   <input type="search" name="q" placeholder="Nom, email, référence, téléphone" value="{{ request.args.get('q','') }}">
   <select name="pass"><option value="">Tous les pass</option>{% for p in passes %}<option value="{{ p.code }}" {{ 'selected' if request.args.get('pass') == p.code }}>{{ p.nom }}</option>{% endfor %}</select>
@@ -30,6 +32,7 @@
         {% if r.statut != 'en_attente' %}<button class="b sm ghost" name="statut" value="en_attente">En attente</button>{% endif %}
         {% if r.statut != 'annule' %}<button class="b sm ghost" name="statut" value="annule">Annuler</button>{% endif %}
       </form>
+      {% if r.statut == 'confirme' %}<span class="tk-dl"><a class="b sm" href="{{ url_for('admin_ticket', ref=r.id, fmt='png') }}">Billet PNG</a> <a class="b sm ghost" href="{{ url_for('admin_ticket', ref=r.id, fmt='pdf') }}">PDF</a></span>{% endif %}
       <form method="post" action="{{ url_for('admin_reg_delete', ref=r.id) }}" data-confirm="Supprimer définitivement {{ r.id }} ?">{{ csrf() }}<input type="hidden" name="back" value="{{ request.full_path }}"><button class="b sm danger">Supprimer</button></form>
     </td>
   </tr>

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0d1b3d">
+<meta name="csrf" content="{{ csrf_token() }}">
+<meta name="login-url" content="{{ url_for('admin_login') }}">
+<link rel="icon" href="{{ url_for('static', filename='img/logo.png') }}">
+<title>Contrôle d’accès | Masterclass</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&family=Onest:wght@400;600&family=Oxanium:wght@600;700&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/scan.css') }}">
+<script defer src="{{ url_for('static', filename='js/jsQR.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/scan.js') }}"></script>
+</head>
+<body class="scan">
+<header class="top">
+  <img src="{{ url_for('static', filename='img/logo.png') }}" alt="" width="26" height="50">
+  <div class="ttl"><b>Contrôle d’accès</b><small>Masterclass Cybersécurité</small></div>
+  <span class="usr mono">{{ g.admin.username }}</span>
+  {% if g.admin.role == 'admin' %}<a class="out" href="{{ url_for('admin_home') }}">Admin</a>{% endif %}
+  <form method="post" action="{{ url_for('admin_logout') }}">{% from '_m.html' import csrf %}{{ csrf() }}<button class="out">Quitter</button></form>
+</header>
+<div class="tccbar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+<main>
+  <section id="start" class="start">
+    <h1>Prêt à scanner</h1>
+    <p>Appuyez sur le bouton, puis autorisez l’accès à la caméra.</p>
+    <button id="go" class="go" type="button">Activer la caméra</button>
+    <p id="err" class="err" role="alert" hidden></p>
+  </section>
+
+  <section id="live" hidden>
+    <div class="cam">
+      <video id="vid" playsinline muted autoplay></video>
+      <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i><span class="laser"></span></div>
+    </div>
+    <p class="hint">Placez le QR code du billet dans le cadre</p>
+    <button id="flip" class="ghost" type="button" hidden>Changer de caméra</button>
+  </section>
+
+  <form id="manual" class="manual" autocomplete="off">
+    <label for="code">Pas de QR lisible ? Saisissez la référence (ou ses 4 derniers caractères)</label>
+    <div><input id="code" maxlength="40" autocapitalize="characters" spellcheck="false" placeholder="ex. TCC-2026-AB7K ou AB7K"><button type="submit">Vérifier</button></div>
+  </form>
+</main>
+
+<section id="res" class="res" hidden role="alertdialog" aria-live="assertive" aria-labelledby="r-title">
+  <div class="ic" aria-hidden="true">
+    <svg class="i-ok" viewBox="0 0 120 120"><circle class="ring" cx="60" cy="60" r="54"/><path class="tick" d="M34 62l18 18 34-38"/></svg>
+    <svg class="i-wait" viewBox="0 0 120 120"><g class="glass"><path d="M36 20h48M36 100h48"/><path d="M42 20c0 26 18 30 18 40s-18 14-18 40M78 20c0 26-18 30-18 40s18 14 18 40"/><path class="sand" d="M48 90c4-6 20-6 24 0z"/></g></svg>
+    <svg class="i-no" viewBox="0 0 120 120"><circle class="ring" cx="60" cy="60" r="54"/><path class="x1" d="M40 40l40 40"/><path class="x2" d="M80 40L40 80"/></svg>
+    <svg class="i-err" viewBox="0 0 120 120"><path class="tri" d="M60 16L108 98H12z"/><path d="M60 46v26M60 84v2"/></svg>
+  </div>
+  <h2 id="r-title"></h2>
+  <p id="r-msg" class="msg"></p>
+  <dl class="info" id="r-info">
+    <div><dt>Participant</dt><dd id="r-name"></dd></div>
+    <div><dt>Pass</dt><dd id="r-pass"></dd></div>
+    <div><dt>Places</dt><dd id="r-qty"></dd></div>
+    <div><dt>Référence</dt><dd id="r-ref" class="mono"></dd></div>
+  </dl>
+  <button id="next" class="next" type="button">Scanner le suivant</button>
+  <a id="relogin" class="next alt" href="#" hidden>Se reconnecter</a>
+  <div class="auto" id="auto" hidden><i></i></div>
+</section>
+</body>
+</html>

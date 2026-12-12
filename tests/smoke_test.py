@@ -278,6 +278,108 @@ print('ok')""")
 
 
 @test
+def scanner_and_tickets():
+    rc, out = run(PRELUDE + """
+import json, zipfile
+from models import Registration
+login()
+from app import limiter
+limiter.enabled = False
+with app.app_context():
+    for ref, st, q, nom in (('TCC-2026-OK01', 'confirme', 2, 'Adjiwanou'), ('TCC-2026-WT02', 'en_attente', 1, 'Attente'), ('TCC-2026-NO03', 'annule', 1, 'Annule')):
+        db.session.add(Registration(id=ref, nom=nom, prenom='Komlan Daniel', email=nom + '@x.tg', telephone='+22890000000', pass_code='standard',
+                                    categorie='etudiant', montant=1000, quantite=q, montant_total=1000 * q, statut=st, token=ref[-4:] * 8))
+    db.session.commit()
+
+# --- création du compte de scan (mot de passe généré, affiché une seule fois)
+t = tok('/admin/equipe')
+assert 'Aucun compte' in c.get('/admin/equipe').get_data(True)
+bad = c.post('/admin/equipe/creer', data={'csrf_token': t, 'username': 'a b', 'password': ''}, follow_redirects=True).get_data(True)
+assert 'Identifiant' in bad
+bad = c.post('/admin/equipe/creer', data={'csrf_token': t, 'username': 'accueil1', 'password': 'court'}, follow_redirects=True).get_data(True)
+assert 'trop court' in bad
+h = c.post('/admin/equipe/creer', data={'csrf_token': t, 'username': 'accueil1', 'password': ''}).get_data(True)
+pw = re.search(r'<dt>Mot de passe</dt><dd class="mono">([^<]+)</dd>', h).group(1)
+assert len(pw) >= 16 and pw not in c.get('/admin/equipe').get_data(True)
+assert 'existe déjà' in c.post('/admin/equipe/creer', data={'csrf_token': t, 'username': 'accueil1'}, follow_redirects=True).get_data(True)
+
+# --- billets (admin) : PNG, PDF, ZIP, uniquement pour les réservations confirmées
+r = c.get('/admin/inscriptions/TCC-2026-OK01/billet.png')
+assert r.status_code == 200 and r.mimetype == 'image/png' and r.data[:8] == b'\\x89PNG\\r\\n\\x1a\\n' and 'Billet-TCC-2026-OK01' in r.headers['Content-Disposition']
+open('/tmp/billet_test.png', 'wb').write(r.data)
+r = c.get('/admin/inscriptions/TCC-2026-OK01/billet.pdf')
+assert r.status_code == 200 and r.data[:5] == b'%PDF-'
+for ref in ('TCC-2026-WT02', 'TCC-2026-NO03'):
+    r = c.get(f'/admin/inscriptions/{ref}/billet.png', follow_redirects=True)
+    assert r.mimetype == 'text/html' and 'confirmées' in r.get_data(True), ref
+assert c.get('/admin/inscriptions/TCC-2026-OK01/billet.exe').status_code == 404
+z = zipfile.ZipFile(io.BytesIO(c.get('/admin/inscriptions/billets.zip').data))
+assert len(z.namelist()) == 1 and z.namelist()[0].endswith('.png')
+regs = c.get('/admin/inscriptions').get_data(True)
+assert regs.count('Billet PNG') == 1 and 'billets.zip' in regs
+
+# --- le compte de scan : accès limité à la page de contrôle
+c.post('/admin/logout', data={'csrf_token': tok('/admin/securite')})
+r = login(user='accueil1', pw=pw)
+assert r.status_code == 302 and r.headers['Location'].endswith('/admin'), r.status_code
+assert c.get('/admin').headers['Location'].endswith('/admin/scan')
+for p in ['/admin/inscriptions', '/admin/equipe', '/admin/reglages', '/admin/medias', '/admin/sauvegarde', '/admin/messages',
+          '/admin/inscriptions/billets.zip', '/admin/inscriptions/TCC-2026-OK01/billet.png', '/admin/securite', '/admin/intervenants']:
+    r = c.get(p)
+    assert r.status_code == 302 and r.headers['Location'].endswith('/admin/scan'), (p, r.status_code)
+t = tok('/admin/scan')
+for p in ['/admin/equipe/creer', '/admin/inscriptions/TCC-2026-OK01/statut', '/admin/inscriptions/TCC-2026-OK01/supprimer', '/admin/sauvegarde/export']:
+    r = c.post(p, data={'csrf_token': t, 'statut': 'confirme', 'username': 'x'})
+    assert r.status_code == 302 and r.headers['Location'].endswith('/admin/scan'), (p, r.status_code)
+with app.app_context():
+    assert Registration.query.get('TCC-2026-OK01').statut == 'confirme' and AdminUser.query.count() == 2
+
+page = c.get('/admin/scan'); h = page.get_data(True)
+assert page.status_code == 200 and 'camera=(self)' in page.headers['Permissions-Policy'] and 'Administration' not in h and 'Inscriptions' not in h
+assert 'camera=()' in c.get('/').headers['Permissions-Policy']
+assert "script-src 'self'" in page.headers['Content-Security-Policy']
+js = c.get('/static/js/scan.js'); assert js.status_code == 200 and c.get('/static/js/jsQR.js').status_code == 200
+
+def check(code, tkn=t):
+    r = c.post('/admin/scan/check', json={'code': code}, headers={'X-CSRFToken': tkn})
+    assert r.status_code == 200 and r.is_json, r.status_code
+    return r.get_json()
+d = check('https://exemple.tg/verifier/TCC-2026-OK01')
+assert d['state'] == 'valid' and d['title'] == 'ACCÈS AUTORISÉ' and d['quantity'] == 2 and d['name'] == 'ADJIWANOU Komlan Daniel' and d['ref'] == 'TCC-2026-OK01'
+assert check('tcc-2026-ok01')['state'] == 'valid'                      # saisie manuelle, casse indifférente
+d = check('TCC-2026-WT02'); assert d['state'] == 'pending' and 'patienter' in d['message'] and 'ATTENTE' in d['title']
+d = check('TCC-2026-NO03'); assert d['state'] == 'cancelled' and d['title'] == 'ACCÈS REFUSÉ' and 'annulée' in d['message']
+for bogus in ('TCC-2026-ZZZZ', 'n importe quoi', '', '<script>alert(1)</script>', 'A' * 5000):
+    d = check(bogus); assert d['state'] == 'unknown' and d['title'] == 'ACCÈS REFUSÉ' and 'ref' not in d, bogus
+assert c.post('/admin/scan/check', json={'code': 'TCC-2026-OK01'}).status_code == 400          # CSRF obligatoire
+assert c.post('/admin/scan/check', data='pas du json', headers={'X-CSRFToken': t}).get_json()['state'] == 'unknown'
+# la page publique de vérification reste minimale
+pub = app.test_client().get('/verifier/TCC-2026-OK01').get_data(True)
+assert 'ADJIWANOU' not in pub and 'Ticket valide' in pub
+# anonyme : pas d'accès
+assert app.test_client().post('/admin/scan/check', json={'code': 'TCC-2026-OK01'}).status_code in (302, 400)
+c.post('/admin/logout', data={'csrf_token': t})
+assert app.test_client().get('/admin/scan').status_code == 302
+
+# --- réinitialisation et suppression
+login()
+with app.app_context(): uid = AdminUser.query.filter_by(username='accueil1').one().id
+sc = app.test_client()
+tt = re.search(r'name="csrf_token" value="([^"]+)"', sc.get('/admin/login').get_data(True)).group(1)
+sc.post('/admin/login', data={'username': 'accueil1', 'password': pw, 'csrf_token': tt})
+assert sc.get('/admin/scan').status_code == 200
+h = c.post(f'/admin/equipe/{uid}/mot-de-passe', data={'csrf_token': tok('/admin/equipe')}).get_data(True)
+pw2 = re.search(r'<dt>Mot de passe</dt><dd class="mono">([^<]+)</dd>', h).group(1)
+assert pw2 != pw and sc.get('/admin/scan').status_code == 302          # ancienne session révoquée
+c.post(f'/admin/equipe/{uid}/supprimer', data={'csrf_token': tok('/admin/equipe')})
+r = login(user='accueil1', pw=pw2); assert 'Identifiants incorrects' in r.get_data(True)
+assert c.post('/admin/equipe/1/supprimer', data={'csrf_token': tok('/admin/equipe')}).status_code == 404   # jamais un administrateur
+with app.app_context(): assert AdminUser.query.filter_by(role='admin').count() == 1
+print('ok')""")
+    return rc == 0, out
+
+
+@test
 def public_body_limit_and_ticket():
     rc, out = run(PRELUDE + '''
 r = c.post('/contact', data={'nom': 'a', 'email': 'a@b.co', 'message': 'x' * 100000, 'csrf_token': tok('/contact')})
