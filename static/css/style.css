@@ -383,7 +383,7 @@ dialog.pm[open]{animation:pop .45s var(--ease)}dialog.pm[open]::backdrop{animati
 .sw.done::before{background:var(--dc,var(--blue));border-color:var(--dc,var(--blue));transform:scale(1.15);box-shadow:0 0 0 6px color-mix(in srgb,var(--dc,var(--blue)) 20%,transparent)}
 .sw[data-type=red]{--dc:var(--p-red)}.sw[data-type=blue]{--dc:var(--p-blue)}.sw[data-type=panel]{--dc:var(--p-panel)}.sw[data-type=pause]{--dc:var(--p-pause)}
 .slot{display:grid;gap:.4rem;padding:1.2rem 1.3rem;margin:1px;border-left:4px solid var(--dc,var(--line2))}
-.slot time{font:600 .85rem var(--mono);color:color-mix(in srgb,var(--dc,var(--acc-txt)) 70%,var(--ink))}.slot h3{font-size:1.1rem}.slot p{color:var(--mut);font-size:.94rem;margin-top:.35rem;max-width:68ch}
+.slot time{font:600 .85rem var(--mono);color:color-mix(in srgb,var(--dc,var(--acc-txt)) 70%,var(--ink))}.slot h3{font-size:1.1rem}.slot p{color:var(--mut);font-size:.94rem;margin-top:.35rem;max-width:68ch;white-space:pre-line}
 @media (min-width:640px){.slot{grid-template-columns:130px 1fr;gap:1.4rem;padding:1.3rem 1.6rem}.agenda{padding-left:2.3rem}.agenda::before,.agenda::after{left:.55rem}.sw::before{left:-2.25rem}}
 @media (hover:hover){.slot:hover{transform:none}}
 
